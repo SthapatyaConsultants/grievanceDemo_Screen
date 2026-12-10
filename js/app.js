@@ -49,7 +49,7 @@ window.AMCApp = (() => {
   const shortNav = p => ({
     home: ui.role === 'field' ? t('My work', 'माझी कामे') : t('Today', 'आज'),
     queue: t('Queue', 'रांग'),
-    complaints: t('Cases', 'तक्रारी'),
+    complaints: t('Grievances', 'तक्रारी'),
     appointments: t('Visits', 'भेटी'),
     tasks: t('Tasks', 'कामे'),
     reports: t('Insights', 'अहवाल'),
@@ -64,13 +64,15 @@ window.AMCApp = (() => {
 
   function renderStaffShell() {
     const pages = navs[ui.role] || navs.commissioner;
-    const active = { detailC: 'complaints', detailA: 'appointments', detailT: 'tasks' }[ui.staffPage] || ui.staffPage;
+    let active = { detailC: 'complaints', detailA: 'appointments', detailT: 'tasks' }[ui.staffPage] || ui.staffPage;
+    if (ui.role === 'pa' && active === 'queue') active = 'appointments';
     const SF = window.AMCStaffFlow;
     const SV = window.AMCStaffViews;
 
     let content = '';
     if (ui.staffPage === 'home') content = SV.renderDashboard();
     else if (ui.staffPage === 'complaints' || ui.staffPage === 'detailC') content = SF.renderWorkspace('c');
+    else if (ui.role === 'pa' && ['appointments', 'detailA', 'queue'].includes(ui.staffPage)) content = SF.renderPaVisits();
     else if (ui.staffPage === 'appointments' || ui.staffPage === 'detailA') content = SF.renderWorkspace('a');
     else if (ui.staffPage === 'tasks' || ui.staffPage === 'detailT') content = SF.renderWorkspace('t');
     else if (ui.staffPage === 'queue') content = SF.renderQueue();
@@ -87,7 +89,10 @@ window.AMCApp = (() => {
     return `<div class="staff-shell">
       <aside class="staff-aside">
         <div class="staff-aside-label">${esc(roleName(ui.role))}</div>
-        ${pages.map(p => `<button type="button" class="staff-nav-btn ${active === p ? 'active' : ''}" title="${esc(pair(navLabels[p]))}" onclick="AMCApp.goStaff('${p}')">${svgIcon(p)}<span>${esc(pair(navLabels[p]))}</span></button>`).join('')}
+        ${pages.map(p => {
+          const navTitle = (ui.role === 'pa' && p === 'appointments') ? t('Visits', 'भेटी') : pair(navLabels[p]);
+          return `<button type="button" class="staff-nav-btn ${active === p ? 'active' : ''}" title="${esc(navTitle)}" onclick="AMCApp.goStaff('${p}')">${svgIcon(p)}<span>${esc(navTitle)}</span></button>`;
+        }).join('')}
         <div class="staff-aside-foot">${t('Demo Workspace · Local Data', 'डेमो कार्यक्षेत्र')}</div>
       </aside>
       <main class="staff-main">${content}</main>

@@ -69,7 +69,7 @@ window.AMC = (() => {
     citizen: ['home', 'track', 'visits', 'services', 'profile'],
     nagarsevak: ['home', 'complaints', 'appointments', 'localmap', 'updates', 'profile'],
     helpdesk: ['home', 'complaints', 'queue', 'appointments', 'board', 'updates', 'profile'],
-    pa: ['home', 'queue', 'appointments', 'tasks', 'complaints', 'updates', 'profile'],
+    pa: ['home', 'appointments', 'complaints', 'tasks', 'profile', 'updates'],
     commissioner: ['home', 'queue', 'complaints', 'reports', 'appointments', 'tasks', 'localmap', 'updates', 'profile'],
     officer: ['home', 'complaints', 'tasks', 'reports', 'localmap', 'updates', 'profile'],
     field: ['home', 'tasks', 'complaints', 'localmap', 'updates', 'profile'],
@@ -103,6 +103,10 @@ window.AMC = (() => {
       nextToken: 14,
       settings: { city: 'Amravati Municipal Corporation', cityMr: 'अमरावती महानगरपालिका', sla: 3 },
       profiles: {},
+      citizens: [
+        { name: 'Rajesh Deshmukh', mobile: '9876501234', ward: '14', address: 'Jawahar Gate · Prabhag 14, Amravati' },
+        { name: 'Sunil Wankhede', mobile: '9876505678', ward: '12', address: 'Shivaji Nagar, Ward 12, Amravati' }
+      ],
       complaints: [
         { id: 'GRV-1026-04812', citizen: 'Rajesh Deshmukh', mobile: '9876501234', dept: 'sanitation', ward: '14', location: 'Jawahar Gate', desc: 'Garbage bin overflowing near Jawahar Gate market', descMr: 'जवाहर गेट बाजाराजवळ कचराकुंडी भरली आहे', source: 'citizen', status: 'progress', due: addDays(1), priority: 'normal', officer: 'Ajay Jadhav', history: [hist('Complaint registered', 'तक्रार नोंदवली', 'Citizen'), hist('Assigned to Sanitation', 'स्वच्छता विभागाकडे सोपवले', 'Helpdesk'), hist('Team dispatched', 'पथक रवाना', 'Department Officer')] },
         { id: 'GRV-1026-04655', citizen: 'Rajesh Deshmukh', mobile: '9876501234', dept: 'roads', ward: '14', location: 'Budhwara Road', desc: 'Deep pothole near municipal school gate', descMr: 'नगरपालिका शाळेच्या गेटजवळ मोठा खड्डा', source: 'citizen', status: 'assigned', due: addDays(-1), priority: 'high', officer: 'Vivek Deshmukh', history: [hist('Complaint registered', 'तक्रार नोंदवली', 'Citizen'), hist('Assigned to Roads Engineer', 'रस्ते अभियंत्याकडे सोपवले', 'Department Officer')] },
@@ -151,8 +155,43 @@ window.AMC = (() => {
     v4Day: today(),
     v4Search: '',
     v4CabTab: 'brief',
+    paVisitsTab: 'all',
     updateFilter: 'all'
   };
+
+  function ensureCitizens() {
+    if (!Array.isArray(state.citizens)) {
+      state.citizens = [
+        { name: 'Rajesh Deshmukh', mobile: '9876501234', ward: '14', address: 'Jawahar Gate · Prabhag 14, Amravati' },
+        { name: 'Sunil Wankhede', mobile: '9876505678', ward: '12', address: 'Shivaji Nagar, Ward 12, Amravati' }
+      ];
+    }
+    return state.citizens;
+  }
+
+  function findCitizen(mobile) {
+    const clean = String(mobile || '').replace(/\D/g, '').slice(0, 10);
+    if (clean.length !== 10) return null;
+    const hit = ensureCitizens().find(c => c.mobile === clean);
+    if (hit) return hit;
+    const fromC = (state.complaints || []).find(c => c.mobile === clean);
+    if (fromC) return { name: fromC.citizen, mobile: clean, ward: fromC.ward || '14', address: fromC.location || '' };
+    const fromA = (state.appointments || []).find(a => a.mobile === clean);
+    if (fromA) return { name: fromA.citizen, mobile: clean, ward: '14', address: '' };
+    return null;
+  }
+
+  function saveCitizen(entry) {
+    const clean = String(entry?.mobile || '').replace(/\D/g, '').slice(0, 10);
+    if (!clean || !entry?.name) return null;
+    const list = ensureCitizens();
+    const rec = { name: entry.name.trim(), mobile: clean, ward: String(entry.ward || '14'), address: String(entry.address || '').trim() };
+    const idx = list.findIndex(c => c.mobile === clean);
+    if (idx >= 0) list[idx] = rec;
+    else list.unshift(rec);
+    save();
+    return rec;
+  }
 
   function save() {
     try {
@@ -208,6 +247,6 @@ window.AMC = (() => {
     get state() { return state; },
     set state(v) { state = v; },
     STORAGE_KEY,
-    seedState, save, reloadFromStorage, ui, t, pair, roleName, personName, deptName, datefmt, overdue, notify, audit, toast, badge
+    seedState, save, reloadFromStorage, ensureCitizens, findCitizen, saveCitizen, ui, t, pair, roleName, personName, deptName, datefmt, overdue, notify, audit, toast, badge
   };
 })();
