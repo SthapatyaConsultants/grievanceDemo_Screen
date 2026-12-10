@@ -347,7 +347,7 @@ window.AMCStaffViews = (() => {
   function grievanceHome() {
     const cs = cView(), rev = cs.filter(c => c.status === 'review'), cur = rev[0];
     const escCases = cs.filter(c => overdue(c) || c.status === 'reopened');
-    return pageHead(t('Resolution review', 'निराकरण पडताळणी'), datefmt(today()), `<button type="button" class="btn primary" onclick="AMCApp.goStaff('complaints','review')">${t('Open review inbox', 'पडताळणी कक्ष')}</button>`) +
+    return pageHead(t('Resolution review', 'निराकरण पडताळणी'), datefmt(today()), `<button type="button" class="btn" onclick="AMCStaffFlow.newTaskModal()">+ ${t('Assign task', 'काम सोपवा')}</button><button type="button" class="btn primary" onclick="AMCApp.goStaff('complaints','review')">${t('Open review inbox', 'पडताळणी कक्ष')}</button>`) +
       `<div class="staff-split">
         <div class="staff-stack">
           <section class="panel" style="display:grid;gap:12px">

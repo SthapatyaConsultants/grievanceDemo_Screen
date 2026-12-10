@@ -4,7 +4,7 @@ window.AMCStaffFlow = (() => {
   const SV = () => window.AMCStaffViews;
   const emojiRe = /(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*|\p{Regional_Indicator}{2})/gu;
   const stripEmojis = s => String(s || '').replace(emojiRe, '');
-  let wsMode = 'list', wsIdx = 0, qMode = 'list', qIdx = 0, settingTab = 'general';
+  let wsMode = 'list', wsIdx = 0, qMode = 'list', qIdx = 0, settingTab = 'general', showTaskSteps = true;
 
   function showModal(title, bodyHtml, submitLabel, onSubmit) {
     const root = document.getElementById('modalroot');
@@ -160,23 +160,57 @@ window.AMCStaffFlow = (() => {
     return `<div class="timeline">${(x.history || []).map(h => `<div class="tl-item"><span class="tl-dot"></span><div><b>${esc(t(h.en, h.mr))}</b><div class="muted">${esc(h.actor)} · ${esc(h.time)}</div></div></div>`).join('')}</div>`;
   }
 
+  function taskTrackRailHtml(tk, linkedC) {
+    const isLate = overdue(tk);
+    const stepIdx = { pending: 0, progress: 1, done: 2, verified: 4 }[tk.status] ?? 0;
+    const steps = [
+      [t('Assigned', 'सोपवले'), `${roleName(tk.assignee)} · ${personName(tk.assignee)}`],
+      [t('In progress', 'काम सुरू'), linkedC ? `${t('Linked:', 'संबंधित:')} ${linkedC.id}` : t('Work in progress', 'काम सुरू आहे')],
+      [t('Completed', 'पूर्ण'), `${t('Due:', 'मुदत:')} ${datefmt(tk.due)}`],
+      [t('Verified', 'पडताळले'), tk.status === 'verified' ? t('Verified & closed', 'पडताळणी पूर्ण') : t('Awaiting sign-off', 'पडताळणी बाकी')]
+    ];
+    return `<div class="c-facts">
+      <div class="c-fact"><strong style="color:${isLate ? '#DC2626' : tk.status === 'verified' ? '#16A34A' : 'var(--accent)'}">${isLate ? t('Overdue', 'मुदतबाह्य') : esc(t(tk.status === 'done' ? 'Review' : tk.status === 'progress' ? 'Doing' : tk.status === 'verified' ? 'Verified' : 'To do', tk.status === 'done' ? 'पडताळणी' : tk.status === 'progress' ? 'सुरू' : tk.status === 'verified' ? 'पडताळले' : 'बाकी'))}</strong><small>${t('Status', 'स्थिती')}</small></div>
+      <div class="c-fact"><strong>${datefmt(tk.due)}</strong><small>${t('Due date', 'अंतिम तारीख')}</small></div>
+      <div class="c-fact"><strong>${esc(tk.link || '—')}</strong><small>${t('Linked case', 'संबंधित तक्रार')}</small></div>
+    </div>
+    <div class="task-rail-card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong style="font-size:14px">${t('Task progress', 'कामाची प्रगती')}</strong>
+        <button type="button" class="btn small" style="background:#F1F3F6;border:0;color:var(--accent-deep)" onclick="AMCStaffFlow.toggleTaskSteps()">${showTaskSteps ? t('Hide details ▲', 'तपशील लपवा ▲') : t('Show details ▼', 'तपशील पहा ▼')}</button>
+      </div>
+      <div class="c-rail">
+        ${steps.map(([lbl], i) => {
+          const cls = i < stepIdx ? 'done' : i === stepIdx ? (isLate ? 'late' : 'cur') : '';
+          return `<div class="c-step ${cls}"><span class="c-step-dot">${i < stepIdx ? '✓' : i + 1}</span><span>${lbl}</span></div>`;
+        }).join('')}
+      </div>
+      ${showTaskSteps ? `<div class="task-step-list">
+        ${steps.map(([lbl, sub], i) => `<div class="task-step-row"><span class="c-step-dot" style="flex:none;background:${i < stepIdx ? '#16A34A' : i === stepIdx ? (isLate ? '#DC2626' : 'var(--accent)') : '#E5E7EB'};color:${i <= stepIdx ? '#fff' : '#64748B'}">${i < stepIdx ? '✓' : i + 1}</span><div><b>${lbl}</b><div class="muted">${esc(sub)}</div></div></div>`).join('')}
+      </div>` : ''}
+    </div>`;
+  }
+
   /* Master-Detail Workspace (Complaints, Appointments, Tasks) */
   function renderWorkspace(k) {
     const raw = k === 'c' ? SV().cView() : k === 'a' ? SV().aView() : SV().tView();
     const q = ui.filter.trim().toLowerCase();
-    const list = raw.filter(x => (!ui.statusFilter || x.status === ui.statusFilter) && (!ui.deptFilter || x.dept === ui.deptFilter) && (!q || JSON.stringify(x).toLowerCase().includes(q)));
+    const list = raw.filter(x => {
+      const statusOk = !ui.statusFilter || (ui.statusFilter === 'overdue' ? overdue(x) : x.status === ui.statusFilter);
+      return statusOk && (!ui.deptFilter || x.dept === ui.deptFilter) && (!q || JSON.stringify(x).toLowerCase().includes(q));
+    });
     if (!list.some(x => x.id === ui.detailId)) ui.detailId = list[0]?.id || '';
     const sel = list.find(x => x.id === ui.detailId);
     const tabs = k === 'c'
       ? [['', t('All', 'सर्व')], ['received', t('New', 'नवीन')], ['progress', t('Working', 'सुरू')], ['review', t('Review', 'पडताळणी')], ['resolved', t('Resolved', 'निराकरण')]]
       : k === 'a'
       ? [['', t('All', 'सर्व')], ['confirmed', t('Booked', 'निश्चित')], ['waiting', t('Waiting', 'प्रतीक्षा')], ['serving', t('In cabin', 'भेट सुरू')], ['completed', t('Completed', 'पूर्ण')]]
-      : [['', t('All', 'सर्व')], ['pending', t('To do', 'बाकी')], ['progress', t('Doing', 'सुरू')], ['done', t('Review', 'पडताळणी')], ['verified', t('Verified', 'पडताळले')]];
+      : [['', t('All', 'सर्व')], ['pending', t('To do', 'बाकी')], ['progress', t('Doing', 'सुरू')], ['done', t('Review', 'पडताळणी')], ['verified', t('Verified', 'पडताळले')], ['overdue', t('Overdue', 'मुदतबाह्य')]];
 
     const title = k === 'c' ? t('Grievances', 'तक्रारी') : k === 'a' ? t('Appointments', 'भेटी') : t('Tasks', 'कामे');
-    const createBtn = k === 'c' ? `<button type="button" class="btn primary" onclick="AMCStaffFlow.newComplaintJourney()">+ ${t('New complaint', 'नवीन तक्रार')}</button>`
+    const createBtn = k === 'c' ? (ui.role === 'field' ? '' : `<button type="button" class="btn primary" onclick="AMCStaffFlow.newComplaintJourney()">+ ${t('New complaint', 'नवीन तक्रार')}</button>`)
       : k === 'a' ? `<button type="button" class="btn primary" onclick="AMCStaffFlow.newAppointmentModal()">+ ${t('Book appointment', 'भेट नोंदवा')}</button>`
-      : `<button type="button" class="btn primary" onclick="AMCStaffFlow.newTaskModal()">+ ${t('Create task', 'काम तयार करा')}</button>`;
+      : (['commissioner', 'pa', 'ward', 'grievance', 'officer'].includes(ui.role) ? `<button type="button" class="btn primary" onclick="AMCStaffFlow.newTaskModal()">+ ${t('Create task', 'काम तयार करा')}</button>` : '');
 
     const showDet = ui.staffPage.startsWith('detail');
     let detailHtml = `<section class="panel"><p class="muted">${t('Select a record to view details.', 'तपशील पाहण्यासाठी नोंद निवडा.')}</p></section>`;
@@ -185,8 +219,10 @@ window.AMCStaffFlow = (() => {
       let actions = '';
       if (k === 'c') {
         if (['received', 'assigned', 'progress', 'reopened'].includes(sel.status)) {
-          actions += `<button type="button" class="btn primary" onclick="AMCStaffFlow.assignComplaintModal('${esc(sel.id)}')">${t('Assign', 'सोपवा')}</button>`;
-          actions += `<button type="button" class="btn" onclick="AMCStaffFlow.newTaskModal('${esc(sel.id)}')">${t('Create task', 'काम तयार करा')}</button>`;
+          if (ui.role !== 'field') {
+            actions += `<button type="button" class="btn primary" onclick="AMCStaffFlow.assignComplaintModal('${esc(sel.id)}')">${t('Assign', 'सोपवा')}</button>`;
+            actions += `<button type="button" class="btn" onclick="AMCStaffFlow.newTaskModal('${esc(sel.id)}')">${t('Create task', 'काम तयार करा')}</button>`;
+          }
           if (sel.status !== 'received') actions += `<button type="button" class="btn" onclick="AMCStaffFlow.submitReviewModal('${esc(sel.id)}')">${t('Submit for verification', 'पडताळणीस पाठवा')}</button>`;
           actions += `<button type="button" class="btn" onclick="AMCStaffFlow.addPhotoModal('${esc(sel.id)}','c')">${t('Add photo update', 'फोटो जोडा')}</button>`;
         }
@@ -208,12 +244,20 @@ window.AMCStaffFlow = (() => {
         if (sel.status === 'serving') actions += `<button type="button" class="btn primary" onclick="AMCStaffFlow.finishApptModal('${esc(sel.id)}')">${t('Record outcome', 'निकाल नोंदवा')}</button>`;
       } else {
         const isAssignee = sel.assignee === ui.role && !['pa', 'commissioner'].includes(ui.role);
+        const canManage = ['commissioner', 'pa', 'ward', 'grievance', 'officer'].includes(ui.role);
         if (isAssignee && sel.status === 'pending') actions += `<button type="button" class="btn primary" onclick="AMCStaffFlow.startTask('${esc(sel.id)}')">${t('Start work', 'काम सुरू करा')}</button>`;
         if (isAssignee && sel.status === 'progress') {
           actions += `<button type="button" class="btn primary" onclick="AMCStaffFlow.completeTaskModal('${esc(sel.id)}')">${t('Submit completion', 'पूर्ण काम पाठवा')}</button>`;
           actions += `<button type="button" class="btn" onclick="AMCStaffFlow.addPhotoModal('${esc(sel.id)}','t')">${t('Add progress photo', 'कामाचा फोटो जोडा')}</button>`;
         }
-        if (sel.status === 'done' && ['officer', 'grievance', 'commissioner'].includes(ui.role)) actions += `<button type="button" class="btn primary" onclick="AMCStaffFlow.verifyTask('${esc(sel.id)}')">${t('Verify task', 'काम पडताळा')}</button>`;
+        if (sel.status === 'done' && ['officer', 'grievance', 'ward', 'commissioner', 'pa'].includes(ui.role)) {
+          actions += `<button type="button" class="btn primary" onclick="AMCStaffFlow.verifyTask('${esc(sel.id)}')">${t('Verify task', 'काम पडताळा')}</button>`;
+          actions += `<button type="button" class="btn" onclick="AMCStaffFlow.returnTaskModal('${esc(sel.id)}')">${t('Return', 'परत पाठवा')}</button>`;
+        }
+        if (canManage && !['verified'].includes(sel.status)) {
+          actions += `<button type="button" class="btn" onclick="AMCStaffFlow.reassignTaskModal('${esc(sel.id)}')">${t('Reassign', 'पुनर्नियुक्त करा')}</button>`;
+          actions += `<button type="button" class="btn" onclick="AMCStaffFlow.remindTask('${esc(sel.id)}')">${t('Remind', 'स्मरणपत्र')}</button>`;
+        }
       }
 
       const mainTitle = k === 'c' ? SV().cname(sel) : k === 'a' ? SV().aname(sel) : SV().tname(sel);
@@ -245,10 +289,12 @@ window.AMCStaffFlow = (() => {
         : timelineHtml(sel);
 
       const taskFocus = k === 't'
-        ? `<div class="task-focus">
-            <div><small>${t('Assigned to', 'सोपवले')}</small><strong>${esc(personName(sel.assignee))}</strong></div>
-            <div style="text-align:right"><small>${t('Due date', 'अंतिम तारीख')}</small><b>${datefmt(sel.due)}</b></div>
-          </div>${linkedC ? `<div class="task-loc">📍 <span><b>${esc(linkedC.location)}</b> · ${t('Ward', 'प्रभाग')} ${esc(linkedC.ward)}</span></div>` : ''}`
+        ? `${taskTrackRailHtml(sel, linkedC)}
+          <div class="task-assignee-card">
+            <div><small>${t('Assigned officer', 'जबाबदार अधिकारी')}</small><strong>${esc(personName(sel.assignee))}</strong><div class="muted">${esc(roleName(sel.assignee))} · ${esc(deptName(sel.dept))}</div></div>
+            ${linkedC ? `<button type="button" class="btn small" onclick="AMCStaffFlow.openRecord('c','${esc(linkedC.id)}')">${t('Open complaint', 'तक्रार उघडा')} ›</button>` : ''}
+          </div>
+          ${linkedC ? `<div class="task-loc">📍 <span><b>${esc(linkedC.location)}</b> · ${t('Ward', 'प्रभाग')} ${esc(linkedC.ward)} · ${esc(SV().cname(linkedC))}</span></div>` : ''}`
         : '';
 
       const tabItems = k === 't'
@@ -284,7 +330,13 @@ window.AMCStaffFlow = (() => {
       `<div class="workspace ${showDet ? 'show-detail' : 'show-list'}">
         <section class="record-list">
           <div class="inbox-tabs">${tabs.map(([s, l]) => `<button type="button" class="inbox-tab ${ui.statusFilter === s ? 'active' : ''}" onclick="AMCStaffFlow.setFilter('${k}','${s}')">${l}</button>`).join('')}</div>
-          <div class="toolbar"><input type="search" value="${esc(ui.filter)}" oninput="AMCStaffFlow.setSearch(this.value)" placeholder="${t('Search...', 'शोधा...')}"></div>
+          <div class="toolbar">
+            <input type="search" value="${esc(ui.filter)}" oninput="AMCStaffFlow.setSearch(this.value)" placeholder="${t('Search...', 'शोधा...')}">
+            ${k === 't' && ['commissioner', 'pa', 'grievance', 'ward'].includes(ui.role) ? `<select aria-label="${t('Department', 'विभाग')}" onchange="AMCStaffFlow.setDeptFilter(this.value)">
+              <option value="">${t('All depts', 'सर्व विभाग')}</option>
+              ${Object.keys(depts).map(d => `<option value="${d}" ${ui.deptFilter === d ? 'selected' : ''}>${esc(deptName(d))}</option>`).join('')}
+            </select>` : ''}
+          </div>
           <div style="padding:8px 10px;border-bottom:1px solid var(--line)">
             <div class="agenda-bar" style="margin-bottom:${(wsMode === 'cards' && wsTotal > 1) || (wsMode === 'list' && wsPages > 1) ? '8px' : '0'}">
               <span>${wsTotal} ${t('items', 'नोंदी')}</span>
@@ -303,11 +355,29 @@ window.AMCStaffFlow = (() => {
               <button type="button" onclick="AMCStaffFlow.stepWs(${wsPageSize})" ${wsPage >= wsPages - 1 ? 'disabled' : ''} aria-label="Next">›</button>
             </div>` : ''}
           </div>
-          <div class="record-items">${wsShown.map(x => `<button type="button" class="record-row ${ui.detailId === x.id ? 'selected' : ''}" onclick="AMCStaffFlow.selectRecord('${k}','${esc(x.id)}')">
-            <div class="record-row-top"><small>${esc(x.id)}</small>${badge(x.status)}</div>
-            <b>${esc(k === 'c' ? SV().cname(x) : k === 'a' ? SV().aname(x) : SV().tname(x))}</b>
-            <small>${esc(x.citizen || deptName(x.dept))}</small>
-          </button>`).join('') || `<div style="padding:20px;text-align:center" class="muted">${t('No matching records.', 'नोंदी सापडल्या नाहीत.')}</div>`}</div>
+          <div class="record-items ${k === 't' ? 'task-track-list' : ''}">${wsShown.map(x => {
+            if (k === 't') {
+              const lc = x.link ? state.complaints.find(c => c.id === x.link) : null;
+              const isLate = overdue(x);
+              return `<button type="button" class="task-track-card ${ui.detailId === x.id ? 'selected' : ''}" onclick="AMCStaffFlow.selectRecord('t','${esc(x.id)}')">
+                <div class="task-track-top">
+                  <small>${esc(x.id)} · ${esc(deptName(x.dept))}</small>
+                  <span style="display:flex;gap:4px;align-items:center">${isLate ? `<span class="pill p-red">${t('Overdue', 'मुदतबाह्य')}</span>` : ''}${badge(x.status)}</span>
+                </div>
+                <strong class="task-track-title">${esc(SV().tname(x))}</strong>
+                <small class="task-track-sub">${lc ? `📍 ${esc(lc.location)} · ${t('Ward', 'प्रभाग')} ${esc(lc.ward)}` : t('Independent administrative task', 'स्वतंत्र प्रशासकीय काम')}</small>
+                <div class="task-track-foot">
+                  <small>${t('Assigned:', 'सोपवले:')} <b>${esc(personName(x.assignee))}</b> · ${datefmt(x.due)}</small>
+                  <span class="task-track-cta">${t('Track details', 'तपशील पहा')} ›</span>
+                </div>
+              </button>`;
+            }
+            return `<button type="button" class="record-row ${ui.detailId === x.id ? 'selected' : ''}" onclick="AMCStaffFlow.selectRecord('${k}','${esc(x.id)}')">
+              <div class="record-row-top"><small>${esc(x.id)}</small>${badge(x.status)}</div>
+              <b>${esc(k === 'c' ? SV().cname(x) : SV().aname(x))}</b>
+              <small>${esc(x.citizen || deptName(x.dept))}</small>
+            </button>`;
+          }).join('') || `<div style="padding:20px;text-align:center" class="muted">${t('No matching records.', 'नोंदी सापडल्या नाहीत.')}</div>`}</div>
         </section>
         <div class="record-detail-wrap">
           <button type="button" class="btn small adaptive-back" onclick="AMCStaffFlow.backToList('${k}')">‹ ${t('Back to list', 'यादीकडे परत')}</button>
@@ -1081,6 +1151,48 @@ window.AMCStaffFlow = (() => {
       });
   }
 
+  function reassignTaskModal(id) {
+    const tk = state.tasks.find(x => x.id === id);
+    if (!tk) return;
+    showModal(t('Reassign task', 'काम पुनर्नियुक्त करा'),
+      `<div class="field"><label>${t('Assign to', 'कोणाकडे सोपवायचे')}</label><select name="assignee"><option value="officer" ${tk.assignee === 'officer' ? 'selected' : ''}>${esc(roleName('officer'))} — ${esc(personName('officer'))}</option><option value="field" ${tk.assignee === 'field' ? 'selected' : ''}>${esc(roleName('field'))} — ${esc(personName('field'))}</option></select></div>
+       <div class="field"><label>${t('Due date', 'अंतिम तारीख')}</label><input type="date" name="due" value="${esc(tk.due || addDays(2))}" min="${today()}" required></div>
+       <div class="field"><label>${t('Note (optional)', 'सूचना (ऐच्छिक)')}</label><textarea name="note" rows="2">${esc(tk.note || '')}</textarea></div>`,
+      t('Update assignment', 'नेमणूक अद्ययावत करा'), f => {
+        const nextAssignee = f.elements.assignee.value;
+        const due = f.elements.due.value;
+        const note = f.elements.note.value.trim();
+        tk.assignee = nextAssignee;
+        tk.due = due;
+        tk.note = note;
+        tk.history.push(hist(`Reassigned to ${roleName(nextAssignee)}`, `${roleName(nextAssignee)} कडे सोपवले`, roleName(ui.role)));
+        if (tk.link) {
+          const cObj = state.complaints.find(x => x.id === tk.link);
+          if (cObj) {
+            if (['received', 'assigned'].includes(cObj.status)) cObj.status = 'progress';
+            cObj.history.push(hist(`Task ${tk.id} assigned to ${roleName(nextAssignee)}`, `काम ${tk.id} ${roleName(nextAssignee)} कडे सोपवले`, roleName(ui.role)));
+          }
+        }
+        notify(nextAssignee, `${tk.id} assigned to you: ${tk.title}`, `${tk.id} काम आपल्याकडे सोपवले: ${tk.title}`);
+        commit('Task reassigned', 'काम पुनर्नियुक्त केले');
+      });
+  }
+
+  function returnTaskModal(id) {
+    const tk = state.tasks.find(x => x.id === id);
+    if (!tk) return;
+    showModal(t('Return task for correction', 'काम दुरुस्तीस परत पाठवा'),
+      `<div class="field"><label>${t('Reason', 'कारण')}</label><textarea name="reason" required></textarea></div>`,
+      t('Return task', 'परत पाठवा'), f => {
+        const reason = f.elements.reason.value.trim();
+        if (!reason) return;
+        tk.status = 'progress';
+        tk.history.push(hist(`Returned for correction: ${reason}`, `दुरुस्तीस परत पाठवले: ${reason}`, roleName(ui.role)));
+        notify(tk.assignee, `${tk.id} returned: ${reason}`, `${tk.id} दुरुस्तीस परत: ${reason}`);
+        commit('Task returned', 'काम परत पाठवले');
+      });
+  }
+
   return {
     closeModal, renderWorkspace, renderQueue, renderBoard, renderReports, renderUpdates, renderSettings, renderAudit, renderProfile,
     assignComplaintModal, newComplaintModal, newComplaintJourney,
@@ -1129,12 +1241,15 @@ window.AMCStaffFlow = (() => {
     n11Discard: () => n11Release(),
     n11TrackReceipt: id => { n11Release(); ui.detailId = id; ui.staffPage = 'detailC'; ui.detailTab = 'details'; window.AMCApp.render(); },
     previewProof, showProof, submitReviewModal, addPhotoModal,
-    newAppointmentModal, newTaskModal, finishApptModal, completeTaskModal,
+    newAppointmentModal, newTaskModal, finishApptModal, completeTaskModal, reassignTaskModal, returnTaskModal,
     escalateModal, returnCorrectionModal, rescheduleApptModal, cancelApptModal, editProfileModal, editSettingsModal,
     openRecord: (k, id) => { ui.detailId = id; ui.staffPage = 'detail' + k.toUpperCase(); ui.detailTab = 'details'; window.AMCApp.render(); },
     selectRecord: (k, id) => { ui.detailId = id; ui.staffPage = 'detail' + k.toUpperCase(); ui.detailTab = 'details'; window.AMCApp.render(); },
     backToList: k => { ui.staffPage = k === 'c' ? 'complaints' : k === 'a' ? 'appointments' : 'tasks'; window.AMCApp.render(); },
     setDetailTab: tab => { ui.detailTab = tab; window.AMCApp.render(); },
+    toggleTaskSteps: () => { showTaskSteps = !showTaskSteps; window.AMCApp.render(); },
+    setDeptFilter: d => { ui.deptFilter = d; wsIdx = 0; window.AMCApp.render(); },
+    remindTask: id => { const tk = state.tasks.find(x => x.id === id); if (tk) { tk.reminders = (tk.reminders || 0) + 1; tk.history.push(hist('Reminder sent', 'स्मरणपत्र पाठवले', roleName(ui.role))); notify(tk.assignee, `Reminder: ${tk.id} — ${tk.title}`, `स्मरणपत्र: ${tk.id} — ${tk.title}`); commit('Reminder sent', 'स्मरणपत्र पाठवले'); } },
     setFilter: (k, s) => { ui.statusFilter = s; wsIdx = 0; window.AMCApp.render(); },
     setWsMode: m => { wsMode = m; wsIdx = 0; window.AMCApp.render(); },
     stepWs: d => { wsIdx = Math.max(0, wsIdx + d); window.AMCApp.render(); },
