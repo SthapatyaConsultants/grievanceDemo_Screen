@@ -282,11 +282,6 @@ window.AMCCitizen = (() => {
       root.innerHTML = `<div class="sheet-backdrop" onclick="if(event.target===this)AMCCitizen.closeSheet()">
         <section role="dialog" class="civic-sheet" aria-label="${esc(c.id)}">
           <span style="width:40px;height:4px;border-radius:2px;background:#D1D5DB;align-self:center"></span>
-          <button type="button" class="v-entry" onclick="AMCCitizen.closeSheet();AMCCitizen.openAppointments('${esc(c.id)}','${esc(t(c.desc, c.descMr || c.desc))}')">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M7 3v4m10-4v4M3 11h18"></path></svg>
-            <span>${t('Meet the Commissioner', 'आयुक्तांची भेट घ्या')}<small>${t('Book a visit about this complaint', 'या तक्रारीसाठी भेट नोंदवा')}</small></span>
-            <b>›</b>
-          </button>
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
             <div><small>${esc(c.id)} · ${esc(deptName(c.dept))}</small><h2 style="font:800 18px/1.25 var(--font-sans)">${esc(t(c.desc, c.descMr || c.desc))}</h2><small>${esc(c.location)} · ${t('Prabhag', 'प्रभाग')} ${esc(c.ward)}</small></div>
             <button type="button" onclick="AMCCitizen.closeSheet()" style="width:36px;height:36px;flex:none;border:0;border-radius:18px;background:#fff;font-weight:800">×</button>
@@ -316,9 +311,9 @@ window.AMCCitizen = (() => {
             <a href="tel:1800123456" class="btn small" style="text-decoration:none">📞 ${t('Call', 'कॉल')}</a>
           </div>
           ${c.photos?.length ? `<div class="card" style="display:grid;gap:8px"><strong style="font-size:13.5px">${t('Attached photos', 'जोडलेले फोटो')} (${c.photos.length})</strong><div class="proof-preview">${c.photos.map(p => `<div class="upload-thumb"><img src="${p.src}" alt="${esc(p.name || 'Photo')}"></div>`).join('')}</div></div>` : ''}
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div style="display:grid;grid-template-columns:${c.status === 'resolved' ? '1fr 1fr' : '1fr'};gap:8px">
             <button type="button" id="detRemindBtn" class="btn">${t('Send reminder', 'स्मरणपत्र पाठवा')}</button>
-            ${c.status === 'resolved' ? `<button type="button" id="detCloseBtn" class="btn primary">${t('Confirm & close', 'मान्य व बंद करा')}</button>` : `<button type="button" id="detApptBtn" class="btn primary">${t('Book visit', 'भेट घ्या')}</button>`}
+            ${c.status === 'resolved' ? `<button type="button" id="detCloseBtn" class="btn primary">${t('Confirm & close', 'मान्य व बंद करा')}</button>` : ''}
           </div>
         </section>
       </div>`;
@@ -332,8 +327,6 @@ window.AMCCitizen = (() => {
       };
       const closeBtn = root.querySelector('#detCloseBtn');
       if (closeBtn) closeBtn.onclick = () => { c.status = 'closed'; c.history.push(hist('Confirmed by citizen', 'नागरिकाने मान्य केले', 'Citizen')); save(); toast(t('Complaint closed', 'तक्रार बंद केली')); closeSheet(); window.AMCApp.render(); };
-      const apptBtn = root.querySelector('#detApptBtn');
-      if (apptBtn) apptBtn.onclick = () => { closeSheet(); openAppointments(c.id, t(c.desc, c.descMr || c.desc)); };
     }
     draw();
   }
