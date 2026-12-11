@@ -301,21 +301,21 @@ window.AMCStaffFlow = (() => {
         ? [['details', t('Details', 'तपशील')], ['evidence', t('Evidence', 'पुरावे')], ...(linkedC ? [['related', t('Related', 'संबंधित')]] : []), ['activity', t('Activity', 'कार्यवाही')]]
         : [['details', t('Details', 'तपशील')], ...(k !== 'a' ? [['evidence', t('Evidence', 'पुरावे')]] : []), ['related', t('Related', 'संबंधित')], ['activity', t('Activity', 'कार्यवाही')]];
 
-      detailHtml = `<section class="panel" style="display:grid;gap:14px;padding:0;overflow:hidden">
-        <div style="padding:18px 18px 14px;display:grid;gap:12px;border-bottom:1px solid var(--line)">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
-            <div>
+      detailHtml = `<section class="panel" style="display:grid;gap:14px;padding:0;overflow:hidden;min-width:0;max-width:100%">
+        <div style="padding:18px 18px 14px;display:grid;gap:12px;border-bottom:1px solid var(--line);min-width:0">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;min-width:0">
+            <div style="min-width:0;flex:1;overflow-wrap:anywhere">
               <small>${esc(sel.id)}</small>
-              <h2 style="font:700 21px/1.25 var(--font-display)">${esc(mainTitle)}</h2>
+              <h2 style="font:700 21px/1.25 var(--font-display);overflow-wrap:anywhere">${esc(mainTitle)}</h2>
               ${k === 't' ? `<small class="muted">${esc(deptName(sel.dept))} · ${esc(roleName(sel.assignee))}</small>` : ''}
             </div>
-            ${badge(sel.status)}
+            <span style="flex:none">${badge(sel.status)}</span>
           </div>
           ${taskFocus}
           ${actions ? `<div class="staff-actions detail-actions ${k === 't' ? 'task-detail-actions' : ''}">${actions}</div>` : ''}
         </div>
         <nav class="cabin-tabs">${tabItems.map(([tk, tl]) => `<button type="button" class="${detTab === tk ? 'on' : ''}" onclick="AMCStaffFlow.setDetailTab('${tk}')">${tl}</button>`).join('')}</nav>
-        <div style="padding:0 18px 18px">${tabBody}</div>
+        <div style="padding:0 18px 18px;min-width:0">${tabBody}</div>
       </section>`;
     }
 

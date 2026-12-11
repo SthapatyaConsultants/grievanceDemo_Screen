@@ -1877,6 +1877,11 @@
   color: var(--ink);
 }
 
+.task-detail-actions {
+  width: 100%;
+  min-width: 0;
+}
+
 .task-detail-actions .btn.primary {
   flex: 1 1 100%;
   justify-content: center;
@@ -1885,7 +1890,8 @@
 }
 
 .task-detail-actions .btn:not(.primary) {
-  flex: 1 1 auto;
+  flex: 1 1 calc(50% - 4px);
+  min-width: 0;
   justify-content: center;
   min-height: 40px;
 }

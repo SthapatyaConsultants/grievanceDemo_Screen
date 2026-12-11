@@ -283,7 +283,7 @@ window.AMCCitizen = (() => {
         <section role="dialog" class="civic-sheet" aria-label="${esc(c.id)}">
           <span style="width:40px;height:4px;border-radius:2px;background:#D1D5DB;align-self:center"></span>
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
-            <div><small>${esc(c.id)} · ${esc(deptName(c.dept))}</small><h2 style="font:800 18px/1.25 var(--font-sans)">${esc(t(c.desc, c.descMr || c.desc))}</h2><small>${esc(c.location)} · ${t('Prabhag', 'प्रभाग')} ${esc(c.ward)}</small></div>
+            <div style="min-width:0;flex:1;overflow-wrap:anywhere"><small>${esc(c.id)} · ${esc(deptName(c.dept))}</small><div style="font:800 18px/1.25 var(--font-sans);margin:2px 0">${esc(t(c.desc, c.descMr || c.desc))}</div><small>${esc(c.location)} · ${t('Prabhag', 'प्रभाग')} ${esc(c.ward)}</small></div>
             <button type="button" onclick="AMCCitizen.closeSheet()" style="width:36px;height:36px;flex:none;border:0;border-radius:18px;background:#fff;font-weight:800">×</button>
           </div>
           <div class="c-facts">
@@ -628,8 +628,8 @@ window.AMCCitizen = (() => {
       <div class="v-filters">${[['open', t('Open', 'सुरू')], ['done', t('Resolved', 'सुटलेल्या')], ['all', t('All', 'सर्व')]].map(([k, l]) => `<button type="button" aria-pressed="${ui.trackFilter === k}" onclick="AMCCitizen.setTrackFilter('${k}')">${l}</button>`).join('')}</div>
       ${list.map(c => `<div class="card" onclick="AMCCitizen.openDetailSheet('${esc(c.id)}')" style="display:grid;gap:8px;cursor:pointer">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-          <div><small>${esc(c.id)} · ${esc(deptName(c.dept))}</small><div style="font-weight:800;font-size:15px">${esc(t(c.desc, c.descMr || c.desc))}</div><small>${esc(c.location)}</small></div>
-          ${badge(c.status)}
+          <div style="min-width:0;flex:1;overflow-wrap:anywhere"><small>${esc(c.id)} · ${esc(deptName(c.dept))}</small><div style="font-weight:800;font-size:15px">${esc(t(c.desc, c.descMr || c.desc))}</div><small>${esc(c.location)}</small></div>
+          <span style="flex:none">${badge(c.status)}</span>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:8px">
           <small>${t('Officer:', 'अधिकारी:')} <b>${esc(c.officer || '—')}</b></small>
