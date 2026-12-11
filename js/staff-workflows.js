@@ -1,6 +1,6 @@
 /* Staff Workflows: Master-Detail Inbox, Live Cabin & Queue, Public Board, Reports & Modals */
 window.AMCStaffFlow = (() => {
-  const { esc, t, pair, today, addDays, datefmt, deptName, roleName, personName, overdue, depts, roles, statuses, state, seedState, save, ui, notify, audit, toast, badge, hist } = window.AMC;
+  const { esc, t, pair, today, addDays, datefmt, deptName, roleName, personName, overdue, depts, categories, roles, statuses, state, seedState, save, findCitizen, saveCitizen, ui, notify, audit, toast, badge, hist } = window.AMC;
   const SV = () => window.AMCStaffViews;
   const emojiRe = /(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*|\p{Regional_Indicator}{2})/gu;
   const stripEmojis = s => String(s || '').replace(emojiRe, '');
@@ -192,7 +192,7 @@ window.AMCStaffFlow = (() => {
   }
 
   /* Master-Detail Workspace (Complaints, Appointments, Tasks) */
-  function renderWorkspace(k) {
+  function renderWorkspace(k, opts = {}) {
     const raw = k === 'c' ? SV().cView() : k === 'a' ? SV().aView() : SV().tView();
     const q = ui.filter.trim().toLowerCase();
     const list = raw.filter(x => {
@@ -208,7 +208,7 @@ window.AMCStaffFlow = (() => {
       : [['', t('All', 'सर्व')], ['pending', t('To do', 'बाकी')], ['progress', t('Doing', 'सुरू')], ['done', t('Review', 'पडताळणी')], ['verified', t('Verified', 'पडताळले')], ['overdue', t('Overdue', 'मुदतबाह्य')]];
 
     const title = k === 'c' ? t('Grievances', 'तक्रारी') : k === 'a' ? t('Appointments', 'भेटी') : t('Tasks', 'कामे');
-    const createBtn = k === 'c' ? (ui.role === 'field' ? '' : `<button type="button" class="btn primary" onclick="AMCStaffFlow.newComplaintJourney()">+ ${t('New complaint', 'नवीन तक्रार')}</button>`)
+    const createBtn = k === 'c' ? `<button type="button" class="btn primary" onclick="AMCStaffFlow.newComplaintJourney()">+ ${t('Register grievance', 'तक्रार नोंदवा')}</button>`
       : k === 'a' ? `<button type="button" class="btn primary" onclick="AMCStaffFlow.newAppointmentModal()">+ ${t('Book appointment', 'भेट नोंदवा')}</button>`
       : (['commissioner', 'pa', 'ward', 'grievance', 'officer'].includes(ui.role) ? `<button type="button" class="btn primary" onclick="AMCStaffFlow.newTaskModal()">+ ${t('Create task', 'काम तयार करा')}</button>` : '');
 
@@ -326,7 +326,8 @@ window.AMCStaffFlow = (() => {
     const wsPage = Math.min(wsPages - 1, Math.floor(wsIdx / wsPageSize));
     const wsShown = !wsTotal ? [] : wsMode === 'cards' ? [list[wsIdx]] : list.slice(wsPage * wsPageSize, (wsPage + 1) * wsPageSize);
 
-    return SV().pageHead(title, '', createBtn) +
+    const headHtml = opts.embedded ? '' : SV().pageHead(title, '', createBtn);
+    return headHtml +
       `<div class="workspace ${showDet ? 'show-detail' : 'show-list'}">
         <section class="record-list">
           <div class="inbox-tabs">${tabs.map(([s, l]) => `<button type="button" class="inbox-tab ${ui.statusFilter === s ? 'active' : ''}" onclick="AMCStaffFlow.setFilter('${k}','${s}')">${l}</button>`).join('')}</div>
@@ -387,7 +388,7 @@ window.AMCStaffFlow = (() => {
   }
 
   /* Live Cabin & Queue */
-  function renderQueue() {
+  function renderQueue(opts = {}) {
     const cur = SV().serving(), q = SV().activeQueue(), booked = state.appointments.filter(a => a.date === today() && a.status === 'confirmed'), done = state.appointments.filter(a => a.date === today() && a.status === 'completed');
     const all = [...(cur ? [cur] : []), ...q, ...booked, ...done];
     const sel = all.find(x => x.id === ui.cabinId) || cur || q[0] || booked[0] || done[0];
@@ -421,7 +422,8 @@ window.AMCStaffFlow = (() => {
     const qPage = Math.min(qPages - 1, Math.floor(qIdx / qPageSize));
     const qShown = !qTotal ? [] : qMode === 'cards' ? [all[qIdx]] : all.slice(qPage * qPageSize, (qPage + 1) * qPageSize);
 
-    return SV().pageHead(t('Live cabin', 'थेट भेट कक्ष'), datefmt(today()), `<button type="button" class="btn small" onclick="AMCApp.goStaff('board')">🎟 ${t('Public token display', 'सार्वजनिक टोकन फलक')}</button>`) +
+    const qHeadHtml = opts.embedded ? '' : SV().pageHead(t('Live cabin', 'थेट भेट कक्ष'), datefmt(today()), `<button type="button" class="btn small" onclick="AMCApp.goStaff('board')">🎟 ${t('Public token display', 'सार्वजनिक टोकन फलक')}</button>`);
+    return qHeadHtml +
       `<div class="cabin-strip">
         <div><small>${t('Now serving', 'सध्या सुरू')}</small><strong>${esc(cur?.token || '—')}</strong></div>
         <div><small>${t('Waiting', 'प्रतीक्षेत')}</small><strong>${q.length}</strong></div>
@@ -480,6 +482,20 @@ window.AMCStaffFlow = (() => {
           </section>` : `<section class="panel"><p class="muted">${t('Select a visitor.', 'नागरिक निवडा.')}</p></section>`}
         </div>
       </div>`;
+  }
+
+  /* Commissioner's PA Merged Visits (All Appointments + Live Queue) */
+  function renderPaVisits() {
+    const tab = ui.paVisitsTab === 'queue' ? 'queue' : 'all';
+    const qCnt = SV().activeQueue().length + (SV().serving() ? 1 : 0);
+    const aCnt = SV().aView().length;
+    const headActions = `<button type="button" class="btn small" onclick="AMCApp.goStaff('board')">🎟 ${t('Token display', 'टोकन फलक')}</button><button type="button" class="btn primary" onclick="AMCStaffFlow.newAppointmentModal()">+ ${t('Book a visit', 'भेट नोंदवा')}</button>`;
+    const switcher = `<div class="pa-visits-tabs" role="tablist" aria-label="${t('Visits view', 'भेटी विभाग')}">
+      <button type="button" role="tab" aria-selected="${tab === 'all'}" class="${tab === 'all' ? 'active' : ''}" onclick="AMCStaffFlow.setPaVisitsTab('all')">${t('All Visits', 'सर्व भेटी')} <span class="pa-tab-cnt">${aCnt}</span></button>
+      <button type="button" role="tab" aria-selected="${tab === 'queue'}" class="${tab === 'queue' ? 'active' : ''}" onclick="AMCStaffFlow.setPaVisitsTab('queue')">${t('Live Queue', 'थेट रांग')} <span class="pa-tab-cnt">${qCnt}</span></button>
+    </div>`;
+    const body = tab === 'queue' ? renderQueue({ embedded: true }) : renderWorkspace('a', { embedded: true });
+    return SV().pageHead(t('Visits', 'भेटी'), datefmt(today()), headActions) + switcher + body;
   }
 
   function renderBoard() {
@@ -891,7 +907,375 @@ window.AMCStaffFlow = (() => {
     document.getElementById('modalroot').innerHTML = '';
   }
 
+  /* PA Walk-In Mobile Check + Quick Registration + Citizen-Style Single-Screen Register Grievance */
+  function openPaGrievanceFlow(appointmentId = '') {
+    const root = document.getElementById('modalroot');
+    const visit = appointmentId ? state.appointments.find(a => a.id === appointmentId) : null;
+    const initialHit = visit ? (findCitizen(visit.mobile) || { name: visit.citizen, mobile: visit.mobile, ward: '14', address: 'Shivaji Nagar' }) : null;
+
+    let step = initialHit ? 'form' : 'lookup'; // lookup | form
+    let mobileVal = initialHit ? initialHit.mobile : '';
+    let citizen = initialHit;
+    let regName = '';
+    let regWard = '14';
+    let regAddr = '';
+    let regErr = '';
+
+    // Single-screen form state (mirrors Citizen openReportSheet)
+    let chosenCat = 0;
+    let selectedIssue = pair(categories[0].issues[0]);
+    let locVal = citizen?.address || `Prabhag ${citizen?.ward || '14'}`;
+    let wardVal = citizen?.ward || '14';
+    let descVal = visit ? SV().aname(visit) : '';
+    let photos = [];
+    let sendCorp = true;
+    let postAnon = false;
+
+    const wardsOpts = Array.from({ length: 20 }, (_, i) => String(i + 1));
+
+    async function compressSinglePhoto(file) {
+      if (!file || !file.type.startsWith('image/') || file.size > 10 * 1024 * 1024) {
+        throw new Error(t('Please choose an image under 10 MB.', 'कृपया १० MB पेक्षा लहान फोटो निवडा.'));
+      }
+      const url = URL.createObjectURL(file);
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const ratio = Math.min(1, 960 / Math.max(img.width, img.height));
+        const cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(img.width * ratio));
+        cv.height = Math.max(1, Math.round(img.height * ratio));
+        let ctx = cv.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(img, 0, 0, cv.width, cv.height);
+        let src = cv.toDataURL('image/jpeg', 0.65);
+        if (src.length > 230000) {
+          cv.width = Math.max(1, Math.round(cv.width * 0.6));
+          cv.height = Math.max(1, Math.round(cv.height * 0.6));
+          ctx = cv.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, cv.width, cv.height);
+          ctx.drawImage(img, 0, 0, cv.width, cv.height);
+          src = cv.toDataURL('image/jpeg', 0.55);
+        }
+        return {
+          name: file.name || 'pa-photo.jpg',
+          src,
+          stage: 'before',
+          actor: ui.role,
+          time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+          status: null
+        };
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    function applyCitizen(cRec) {
+      citizen = cRec;
+      wardVal = String(cRec.ward || '14');
+      locVal = cRec.address || `Prabhag ${wardVal}`;
+      step = 'form';
+    }
+
+    function showPaCelebration(id, catLabel) {
+      root.innerHTML = `<div class="fx-overlay">
+        <div class="fx-card" role="alertdialog" aria-live="assertive">
+          <div style="width:76px;height:76px;border-radius:38px;background:#16A34A;color:#fff;font-size:36px;display:grid;place-items:center">✓</div>
+          <h2 style="font:800 22px/1.15 var(--font-sans)">${t('Complaint registered!', 'तक्रार नोंदवली!')}</h2>
+          <div class="muted">${t('Ticket:', 'क्रमांक:')} <b style="color:var(--ink)">${esc(id)}</b></div>
+          <span class="pill blue">${esc(catLabel)}</span>
+          <small class="muted">${esc(citizen ? `${citizen.name} (${citizen.mobile})` : '')} · ${ui.role === 'pa' ? t('Logged by Commissioner’s PA', 'आयुक्त PA मार्फत नोंदवले') : t(`Logged by ${roleName(ui.role)}`, `${roleName(ui.role)} मार्फत नोंदवले`)}</small>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-top:6px">
+            <button type="button" class="btn" id="paDoneBtn">${t('Done', 'पूर्ण')}</button>
+            <button type="button" class="btn primary" id="paTrackBtn">${t('Track it', 'स्थिती पहा')}</button>
+          </div>
+        </div>
+      </div>`;
+      root.querySelector('#paDoneBtn').onclick = () => { closeModal(); window.AMCApp.render(); };
+      root.querySelector('#paTrackBtn').onclick = () => { closeModal(); AMCStaffFlow.openRecord('c', id); };
+    }
+
+    function lookupResultHtml() {
+      const clean = mobileVal.replace(/\D/g, '').slice(0, 10);
+      if (clean.length < 10) {
+        return `<div class="pa-lookup-hint">${t('Enter 10-digit mobile number to check existing account or register new citizen.', 'नोंदणी तपासण्यासाठी १० अंकी मोबाईल क्रमांक टाका.')}</div>`;
+      }
+      const hit = findCitizen(clean);
+      if (hit) {
+        return `<div class="pa-found-card">
+          <div class="pa-found-head"><span class="pill green">✓ ${t('Existing citizen found', 'नोंदणीकृत नागरिक सापडला')}</span></div>
+          <b>${esc(hit.name)}</b>
+          <small class="muted">${esc(hit.mobile)} · ${t('Ward', 'प्रभाग')} ${esc(hit.ward)}${hit.address ? ` · ${esc(hit.address)}` : ''}</small>
+          <button type="button" id="paUseExistingBtn" class="v-primary" style="margin-top:8px">${t('Continue to Register Grievance ›', 'थेट तक्रार नोंदवा ›')}</button>
+        </div>`;
+      }
+      return `<div class="pa-reg-card">
+        <div class="pa-found-head"><span class="pill amber">${t('New citizen · Quick registration', 'नवीन नागरिक · जलद नोंदणी')}</span></div>
+        ${regErr ? `<div class="visit-error">${esc(regErr)}</div>` : ''}
+        <label class="field"><span>${t('Full name', 'पूर्ण नाव')} *</span><input id="paRegName" type="text" value="${esc(regName)}" placeholder="${t('Citizen full name', 'नागरिकाचे पूर्ण नाव')}"></label>
+        <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px">
+          <label class="field"><span>${t('Ward', 'प्रभाग')} *</span><select id="paRegWard">${wardsOpts.map(w => `<option value="${w}" ${regWard === w ? 'selected' : ''}>${t('Ward', 'प्रभाग')} ${w}</option>`).join('')}</select></label>
+          <label class="field"><span>${t('Locality / Address', 'पत्ता / परिसर')} *</span><input id="paRegAddr" type="text" value="${esc(regAddr)}" placeholder="${t('Area or street', 'परिसर / रस्ता')}"></label>
+        </div>
+        <button type="button" id="paSaveRegBtn" class="v-primary">${t('Register & Open Grievance Form ›', 'नोंदणी करा व तक्रार फॉर्म उघडा ›')}</button>
+      </div>`;
+    }
+
+    function wireLookupDynamic() {
+      const box = root.querySelector('#paLookupBody');
+      if (!box) return;
+      box.innerHTML = lookupResultHtml();
+      const useBtn = box.querySelector('#paUseExistingBtn');
+      if (useBtn) {
+        useBtn.onclick = () => {
+          const hit = findCitizen(mobileVal);
+          if (hit) { applyCitizen(hit); draw(); }
+        };
+      }
+      const nameIn = box.querySelector('#paRegName');
+      const wardIn = box.querySelector('#paRegWard');
+      const addrIn = box.querySelector('#paRegAddr');
+      if (nameIn) nameIn.oninput = e => { regName = e.target.value; regErr = ''; };
+      if (wardIn) wardIn.onchange = e => { regWard = e.target.value; };
+      if (addrIn) addrIn.oninput = e => { regAddr = e.target.value; regErr = ''; };
+      const regBtn = box.querySelector('#paSaveRegBtn');
+      if (regBtn) {
+        regBtn.onclick = () => {
+          if (!regName.trim() || !regAddr.trim()) {
+            regErr = t('Enter citizen name and address.', 'नागरिकाचे नाव आणि पत्ता भरा.');
+            wireLookupDynamic();
+            return;
+          }
+          const created = saveCitizen({ name: regName, mobile: mobileVal, ward: regWard, address: regAddr });
+          if (created) {
+            toast(t('Citizen registered', 'नागरिक नोंदणी पूर्ण'));
+            applyCitizen(created);
+            draw();
+          }
+        };
+      }
+    }
+
+    function draw() {
+      if (step === 'lookup') {
+        root.innerHTML = `<div class="sheet-backdrop" onclick="if(event.target===this)AMCStaffFlow.closeModal()">
+          <section role="dialog" class="civic-sheet" aria-label="${esc(t('Register grievance · Citizen check', 'तक्रार नोंदवा · नागरिक तपासणी'))}">
+            <span style="width:40px;height:4px;border-radius:2px;background:#D1D5DB;align-self:center"></span>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 2px">
+              <div>
+                <small class="muted">${esc(ui.role === 'pa' ? t('Commissioner’s PA', 'आयुक्त PA') : roleName(ui.role))} · ${t('Walk-In Desk', 'प्रत्यक्ष तक्रार कक्ष')}</small>
+                <h2 style="font:700 20px/1.2 var(--font-display)">${t('Enter citizen mobile number', 'नागरिकाचा मोबाईल क्रमांक टाका')}</h2>
+              </div>
+              <button type="button" onclick="AMCStaffFlow.closeModal()" aria-label="${t('Close', 'बंद करा')}" style="width:36px;height:36px;border:0;border-radius:18px;background:#fff;font-weight:800">×</button>
+            </div>
+            <div class="card" style="display:grid;gap:10px">
+              <label class="field">
+                <span>${t('Citizen mobile number (10 digits)', 'मोबाईल क्रमांक (१० अंकी)')}</span>
+                <input id="paMobInput" type="tel" inputmode="numeric" maxlength="10" value="${esc(mobileVal)}" placeholder="98XXXXXXXX" style="height:46px;font-weight:700;font-size:16px">
+              </label>
+              <div class="pa-quick-chips">
+                <button type="button" class="pa-demo-chip" data-mob="9876501234">${t('Existing:', 'नोंदणीकृत:')} 9876501234</button>
+                <button type="button" class="pa-demo-chip" data-mob="9876505678">${t('Existing:', 'नोंदणीकृत:')} 9876505678</button>
+                <button type="button" class="pa-demo-chip" data-mob="9876543210">${t('New:', 'नवीन:')} 9876543210</button>
+              </div>
+              <div id="paLookupBody"></div>
+            </div>
+          </section>
+        </div>`;
+        const mobEl = root.querySelector('#paMobInput');
+        mobEl.oninput = e => {
+          mobileVal = e.target.value.replace(/\D/g, '').slice(0, 10);
+          if (e.target.value !== mobileVal) e.target.value = mobileVal;
+          regErr = '';
+          wireLookupDynamic();
+        };
+        root.querySelectorAll('.pa-demo-chip').forEach(b => {
+          b.onclick = () => {
+            mobileVal = b.dataset.mob;
+            mobEl.value = mobileVal;
+            regErr = '';
+            wireLookupDynamic();
+          };
+        });
+        wireLookupDynamic();
+        mobEl.focus();
+        return;
+      }
+
+      // Phase 2: Simplified Single-Screen Register Grievance UI (exact Citizen openReportSheet style)
+      const c = categories[chosenCat] || categories[0];
+      root.innerHTML = `<div class="sheet-backdrop" onclick="if(event.target===this)AMCStaffFlow.closeModal()">
+        <section role="dialog" class="civic-sheet" aria-label="${esc(t('Register a grievance', 'तक्रार नोंदवा'))}">
+          <span style="width:40px;height:4px;border-radius:2px;background:#D1D5DB;align-self:center"></span>
+          <div class="pa-citizen-bar">
+            <div style="min-width:0">
+              <small>${t('Filing on behalf of', 'नागरिकाच्या वतीने तक्रार')}</small>
+              <b>${esc(citizen.name)} · ${esc(citizen.mobile)} · ${t('Ward', 'प्रभाग')} ${esc(wardVal)}</b>
+            </div>
+            <button type="button" id="paChangeCitizenBtn" class="btn small">${t('Change', 'बदला')}</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:16px;background:var(--accent-soft)">
+            <span style="width:42px;height:42px;flex:none;border-radius:13px;background:${c.bg};color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center">${c.cid}</span>
+            <span style="flex:1;min-width:0;display:flex;flex-direction:column">
+              <span style="font:700 16px/1.2 var(--font-display);text-transform:uppercase">${esc(pair(c.name))}</span>
+              <span class="muted">${esc(deptName(c.dept))} · ${esc(c.off)}</span>
+            </span>
+            <button type="button" onclick="AMCStaffFlow.closeModal()" aria-label="${t('Close', 'बंद करा')}" style="width:38px;height:38px;border:0;border-radius:19px;background:#fff;font-weight:800">×</button>
+          </div>
+          <label class="card" style="display:grid;gap:6px">
+            <span style="font-size:13px;font-weight:800">${t('Department / Category', 'विभाग / प्रकार')}</span>
+            <select id="paRepCat" style="height:42px;padding:0 12px;border:1.5px solid var(--accent-border);border-radius:12px;background:var(--accent-soft);font-weight:700">
+              ${categories.map((x, idx) => `<option value="${idx}" ${idx === chosenCat ? 'selected' : ''}>${esc(pair(x.name))}</option>`).join('')}
+            </select>
+          </label>
+          <div class="card" style="display:grid;gap:8px">
+            <span style="font-size:13.5px;font-weight:800">${t('What is wrong?', 'नेमकी समस्या काय आहे?')}</span>
+            <div class="v-chips">
+              ${c.issues.map(iss => {
+                const lbl = pair(iss);
+                return `<button type="button" class="rep-iss" aria-pressed="${selectedIssue === lbl}">${esc(lbl)}</button>`;
+              }).join('')}
+            </div>
+          </div>
+          <div class="card" style="display:grid;gap:8px">
+            <span style="font-size:13.5px;font-weight:800">${t('Location & details', 'ठिकाण व तपशील')}</span>
+            <div class="rep-loc-row">
+              <input id="paRepLoc" type="text" value="${esc(locVal)}" placeholder="${t('Landmark / area', 'जवळची खूण / परिसर')}" style="height:44px;padding:0 12px;border:1.5px solid #CBD5E1;border-radius:12px">
+              <button type="button" id="paRepMapBtn" class="btn small rep-map-btn">📍 ${t('Pick on map', 'नकाशावर निवडा')}</button>
+            </div>
+            <textarea id="paRepDesc" rows="2" placeholder="${t('Describe your problem...', 'समस्या थोडक्यात लिहा...')}" style="padding:10px 12px;border:1.5px solid var(--accent-border);border-radius:14px">${esc(descVal)}</textarea>
+            <div class="rep-photo-box">
+              <div class="rep-photo-head">
+                <span style="font-size:12.5px;font-weight:700">${t('Photo / Camera (optional)', 'फोटो / कॅमेरा (ऐच्छिक)')}</span>
+                <span style="display:flex;align-items:center;gap:8px">
+                  <small id="paPhotoCount" class="muted">${photos.length} / 3</small>
+                  <small class="muted">${t('Ward', 'प्रभाग')} ${esc(wardVal)}</small>
+                </span>
+              </div>
+              <div class="rep-photo-actions">
+                <button type="button" id="paCamBtn" class="btn small">📷 ${t('Take photo', 'फोटो काढा')}</button>
+                <button type="button" id="paFileBtn" class="btn small">🖼️ ${t('Upload photo', 'फोटो अपलोड करा')}</button>
+              </div>
+              <input id="paCamInput" type="file" accept="image/*" capture="environment" hidden>
+              <input id="paFileInput" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+              <div id="paPhotoPreview" class="proof-preview"></div>
+            </div>
+          </div>
+          <div class="card" style="display:grid;gap:8px">
+            <span style="font-size:13.5px;font-weight:800">${t('Goes to', 'कोणाकडे जाणार')}</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:12px;background:var(--accent-soft)">
+              <div><b>${esc(c.off)}</b><div class="muted">${esc(pair(c.role))}</div></div>
+              <span class="pill blue">${t('Solves it', 'निराकरण')}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <button type="button" id="paCorpBtn" class="btn small" style="${sendCorp ? 'background:var(--accent-soft);border-color:var(--accent);color:var(--accent-deep)' : ''}">${sendCorp ? '✓ ' : ''}${t('Send to Corporators', 'नगरसेवकांना पाठवा')}</button>
+              <button type="button" id="paAnonBtn" class="btn small" style="${postAnon ? 'background:#0F1B33;color:#fff' : ''}">${postAnon ? '✓ ' : ''}${t('Post anonymously', 'निनावी नोंदवा')}</button>
+            </div>
+          </div>
+          <button type="button" id="paSubmitBtn" class="v-primary">${t('Submit complaint', 'तक्रार नोंदवा')}</button>
+        </section>
+      </div>`;
+
+      function renderPaPhotos() {
+        const box = root.querySelector('#paPhotoPreview');
+        const cnt = root.querySelector('#paPhotoCount');
+        if (cnt) cnt.textContent = `${photos.length} / 3`;
+        if (!box) return;
+        box.innerHTML = photos.map((p, idx) => `<div class="upload-thumb"><img src="${p.src}" alt="${esc(p.name)}"><button type="button" class="thumb-remove" data-rm="${idx}" aria-label="${t('Remove photo', 'फोटो काढा')}">×</button></div>`).join('');
+        box.querySelectorAll('.thumb-remove').forEach(b => {
+          b.onclick = () => { photos.splice(Number(b.dataset.rm), 1); renderPaPhotos(); };
+        });
+      }
+
+      async function handlePaFiles(fileList) {
+        const incoming = [...(fileList || [])];
+        if (!incoming.length) return;
+        const remaining = 3 - photos.length;
+        if (remaining <= 0) { toast(t('Maximum 3 photos allowed.', 'जास्तीत जास्त ३ फोटो जोडता येतात.')); return; }
+        for (const f of incoming.slice(0, remaining)) {
+          try { photos.push(await compressSinglePhoto(f)); }
+          catch (err) { toast(err.message); }
+        }
+        renderPaPhotos();
+      }
+
+      root.querySelector('#paChangeCitizenBtn').onclick = () => { step = 'lookup'; draw(); };
+      root.querySelector('#paRepCat').onchange = e => {
+        chosenCat = Number(e.target.value);
+        selectedIssue = pair(categories[chosenCat].issues[0]);
+        draw();
+      };
+      root.querySelectorAll('.rep-iss').forEach(b => {
+        b.onclick = () => { selectedIssue = b.textContent; draw(); };
+      });
+      root.querySelector('#paRepLoc').oninput = e => { locVal = e.target.value; };
+      root.querySelector('#paRepDesc').oninput = e => { descVal = e.target.value; };
+      root.querySelector('#paRepMapBtn').onclick = () => {
+        if (!window.AMCMapPicker) return;
+        window.AMCMapPicker.open({
+          initialLocation: locVal,
+          initialWard: wardVal,
+          onConfirm: res => {
+            locVal = stripEmojis(res.location);
+            if (res.ward) wardVal = String(res.ward);
+            const locIn = root.querySelector('#paRepLoc');
+            if (locIn) locIn.value = locVal;
+          }
+        });
+      };
+      root.querySelector('#paCamBtn').onclick = () => root.querySelector('#paCamInput').click();
+      root.querySelector('#paFileBtn').onclick = () => root.querySelector('#paFileInput').click();
+      root.querySelector('#paCamInput').onchange = e => { handlePaFiles(e.target.files); e.target.value = ''; };
+      root.querySelector('#paFileInput').onchange = e => { handlePaFiles(e.target.files); e.target.value = ''; };
+      root.querySelector('#paCorpBtn').onclick = () => { sendCorp = !sendCorp; draw(); };
+      root.querySelector('#paAnonBtn').onclick = () => { postAnon = !postAnon; draw(); };
+      renderPaPhotos();
+
+      root.querySelector('#paSubmitBtn').onclick = () => {
+        const finalDesc = (descVal || '').trim() || selectedIssue;
+        const finalLoc = (locVal || '').trim() || `Prabhag ${wardVal}`;
+        const cObj = categories[chosenCat] || categories[0];
+        const newId = `GRV-1026-0${state.nextC++}`;
+        const actorRole = roles[ui.role] || roles.pa;
+        state.complaints.unshift({
+          id: newId,
+          citizen: postAnon ? t('Anonymous citizen', 'निनावी नागरिक') : citizen.name,
+          mobile: citizen.mobile,
+          dept: cObj.dept,
+          ward: String(wardVal || '14'),
+          location: finalLoc,
+          desc: `${selectedIssue}: ${finalDesc}`,
+          descMr: `${selectedIssue}: ${finalDesc}`,
+          source: ui.role,
+          status: 'received',
+          due: addDays(state.settings.sla || 3),
+          priority: 'normal',
+          officer: cObj.off,
+          corp: sendCorp,
+          photos: photos.slice(),
+          history: [hist(ui.role === 'pa' ? 'Registered by Commissioner’s PA on behalf of citizen' : `Registered by ${actorRole[0]} on behalf of citizen`, ui.role === 'pa' ? 'आयुक्त PA मार्फत तक्रार नोंदवली' : `${actorRole[1]} मार्फत तक्रार नोंदवली`, roleName(ui.role))]
+        });
+        if (visit) {
+          visit.link = newId;
+          visit.history.push(hist(`Grievance registered: ${newId}`, `तक्रार नोंदवली: ${newId}`, roleName(ui.role)));
+        }
+        notify('officer', `${newId} requires review.`, `${newId} तपासणे आवश्यक आहे.`);
+        if (citizen.mobile === '9876501234') notify('citizen', `${newId} registered. Track it in My complaints.`, `${newId} नोंदवली.`);
+        audit(ui.role === 'pa' ? `PA registered complaint: ${newId}` : `${actorRole[0]} registered complaint: ${newId}`, ui.role === 'pa' ? `PA ने तक्रार नोंदवली: ${newId}` : `${actorRole[1]} ने तक्रार नोंदवली: ${newId}`);
+        save();
+        showPaCelebration(newId, pair(cObj.name));
+      };
+    }
+
+    draw();
+  }
+
   function newComplaintJourney(appointmentId = '') {
+    openPaGrievanceFlow(appointmentId);
+    return;
     if (nm11) return;
     const visit = appointmentId ? state.appointments.find(a => a.id === appointmentId) : null;
     nm11 = {
@@ -1194,8 +1578,10 @@ window.AMCStaffFlow = (() => {
   }
 
   return {
-    closeModal, renderWorkspace, renderQueue, renderBoard, renderReports, renderUpdates, renderSettings, renderAudit, renderProfile,
-    assignComplaintModal, newComplaintModal, newComplaintJourney,
+    closeModal, renderWorkspace, renderQueue, renderPaVisits, renderBoard, renderReports, renderUpdates, renderSettings, renderAudit, renderProfile,
+    assignComplaintModal, newComplaintModal, newComplaintJourney, openPaGrievanceFlow,
+    openPaVisits: (tab = 'all') => { ui.paVisitsTab = tab; ui.staffPage = 'appointments'; ui.filter = ''; window.AMCApp.render(); },
+    setPaVisitsTab: tab => { ui.paVisitsTab = tab === 'queue' ? 'queue' : 'all'; window.AMCApp.render(); },
     n11Choose: d => { if (!nm11) return; nm11.cd = d; nm11.dirty = true; nm11.step = 'details'; n11Render(); },
     n11Go: k => { if (!nm11 || nm11.saving) return; nm11.step = k; n11Render(); },
     n11Back: () => { if (!nm11 || nm11.saving) return; const s = n11Steps(), i = s.indexOf(nm11.step); if (i > 0) { nm11.step = s[i - 1]; n11Render(); } else closeModal(); },
@@ -1243,8 +1629,8 @@ window.AMCStaffFlow = (() => {
     previewProof, showProof, submitReviewModal, addPhotoModal,
     newAppointmentModal, newTaskModal, finishApptModal, completeTaskModal, reassignTaskModal, returnTaskModal,
     escalateModal, returnCorrectionModal, rescheduleApptModal, cancelApptModal, editProfileModal, editSettingsModal,
-    openRecord: (k, id) => { ui.detailId = id; ui.staffPage = 'detail' + k.toUpperCase(); ui.detailTab = 'details'; window.AMCApp.render(); },
-    selectRecord: (k, id) => { ui.detailId = id; ui.staffPage = 'detail' + k.toUpperCase(); ui.detailTab = 'details'; window.AMCApp.render(); },
+    openRecord: (k, id) => { ui.detailId = id; if (k === 'a' && ui.role === 'pa') { ui.cabinId = id; ui.cabinDetail = true; } ui.staffPage = 'detail' + k.toUpperCase(); ui.detailTab = 'details'; window.AMCApp.render(); },
+    selectRecord: (k, id) => { ui.detailId = id; if (k === 'a' && ui.role === 'pa') { ui.cabinId = id; } ui.staffPage = 'detail' + k.toUpperCase(); ui.detailTab = 'details'; window.AMCApp.render(); },
     backToList: k => { ui.staffPage = k === 'c' ? 'complaints' : k === 'a' ? 'appointments' : 'tasks'; window.AMCApp.render(); },
     setDetailTab: tab => { ui.detailTab = tab; window.AMCApp.render(); },
     toggleTaskSteps: () => { showTaskSteps = !showTaskSteps; window.AMCApp.render(); },
