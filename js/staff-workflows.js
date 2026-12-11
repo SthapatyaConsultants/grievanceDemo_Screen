@@ -1016,10 +1016,7 @@ window.AMCStaffFlow = (() => {
         <div class="pa-found-head"><span class="pill amber">${t('New citizen · Quick registration', 'नवीन नागरिक · जलद नोंदणी')}</span></div>
         ${regErr ? `<div class="visit-error">${esc(regErr)}</div>` : ''}
         <label class="field"><span>${t('Full name', 'पूर्ण नाव')} *</span><input id="paRegName" type="text" value="${esc(regName)}" placeholder="${t('Citizen full name', 'नागरिकाचे पूर्ण नाव')}"></label>
-        <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px">
-          <label class="field"><span>${t('Ward', 'प्रभाग')} *</span><select id="paRegWard">${wardsOpts.map(w => `<option value="${w}" ${regWard === w ? 'selected' : ''}>${t('Ward', 'प्रभाग')} ${w}</option>`).join('')}</select></label>
-          <label class="field"><span>${t('Locality / Address', 'पत्ता / परिसर')} *</span><input id="paRegAddr" type="text" value="${esc(regAddr)}" placeholder="${t('Area or street', 'परिसर / रस्ता')}"></label>
-        </div>
+        <label class="field"><span>${t('Locality / Address', 'पत्ता / परिसर')} *</span><input id="paRegAddr" type="text" value="${esc(regAddr)}" placeholder="${t('Area or street', 'परिसर / रस्ता')}"></label>
         <button type="button" id="paSaveRegBtn" class="v-primary">${t('Register & Open Grievance Form ›', 'नोंदणी करा व तक्रार फॉर्म उघडा ›')}</button>
       </div>`;
     }
@@ -1036,10 +1033,8 @@ window.AMCStaffFlow = (() => {
         };
       }
       const nameIn = box.querySelector('#paRegName');
-      const wardIn = box.querySelector('#paRegWard');
       const addrIn = box.querySelector('#paRegAddr');
       if (nameIn) nameIn.oninput = e => { regName = e.target.value; regErr = ''; };
-      if (wardIn) wardIn.onchange = e => { regWard = e.target.value; };
       if (addrIn) addrIn.oninput = e => { regAddr = e.target.value; regErr = ''; };
       const regBtn = box.querySelector('#paSaveRegBtn');
       if (regBtn) {

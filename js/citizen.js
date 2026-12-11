@@ -431,15 +431,14 @@ window.AMCCitizen = (() => {
 
     function list() {
       const mine = myAppointments();
-      const match = r => filter === 'all' ? true : filter === 'confirmed' ? ['confirmed', 'waiting', 'serving'].includes(r.status) : r.status === filter;
+      const match = r => filter === 'all' ? true : filter === 'active' ? ['confirmed', 'waiting', 'serving', 'rescheduled'].includes(r.status) : r.status === filter;
       const cards = mine.filter(match).map(card).join('');
       const fOpts = [
         ['all', t('All', 'सर्व'), mine.length],
         ['pending', t('Pending', 'प्रलंबित'), mine.filter(r => r.status === 'pending').length],
-        ['confirmed', t('Approved', 'मंजूर'), mine.filter(r => ['confirmed', 'waiting', 'serving'].includes(r.status)).length],
-        ['rescheduled', t('Rescheduled', 'वेळ बदलली'), mine.filter(r => r.status === 'rescheduled').length],
-        ['completed', t('Completed', 'पूर्ण'), mine.filter(r => r.status === 'completed').length],
-        ['cancelled', t('Cancelled', 'रद्द'), mine.filter(r => r.status === 'cancelled').length]
+        ['active', t('Active', 'सक्रिय'), mine.filter(r => ['confirmed', 'waiting', 'serving', 'rescheduled'].includes(r.status)).length],
+        ['completed', t('Done', 'पूर्ण'), mine.filter(r => r.status === 'completed').length],
+        ['cancelled', t('Cancel', 'रद्द'), mine.filter(r => r.status === 'cancelled').length]
       ];
       const nextUp = mine
         .filter(r => r.date >= today() && ['confirmed', 'rescheduled'].includes(r.status))
@@ -450,9 +449,9 @@ window.AMCCitizen = (() => {
 
       layout(t('My appointments', 'माझ्या भेटी'),
         `${notice ? `<p class="v-notice" role="status">${esc(notice)}</p>` : ''}
+        <div class="v-kpi-grid">${fOpts.map(([k, l, cnt]) => `<button type="button" class="v-kpi-card" data-filter="${k}" aria-pressed="${filter === k}"><b>${cnt}</b><span>${l}</span></button>`).join('')}</div>
         ${reminderHtml}
         <button type="button" id="vnew" class="v-primary" style="margin-top:4px">+ ${t('Book a Commissioner visit', 'आयुक्तांच्या भेटीची विनंती करा')}</button>
-        <div class="v-filters">${fOpts.map(([k, l, cnt]) => `<button type="button" data-filter="${k}" aria-pressed="${filter === k}"><span>${l}</span><b>${cnt}</b></button>`).join('')}</div>
         <div class="visit-cards">${cards || `<p class="v-empty">${t('No appointments in this status.', 'या स्थितीत कोणतीही भेट नाही.')}</p>`}</div>`);
       notice = '';
       dlg.querySelector('#vnew').onclick = () => { draft = { name: 'Rajesh Deshmukh', mobile: '9876501234', purpose: issue || '', date: addDays(1), time: '10:00', link: linked || '' }; details(); };

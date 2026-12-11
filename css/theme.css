@@ -499,6 +499,12 @@ small, .muted { color: var(--muted); font-size: 12px; }
 .v-filters button b { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #F1F5F9; color: var(--ink); font-size: 11px; font-weight: 800; }
 .v-filters button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
 .v-filters button[aria-pressed="true"] b { background: rgba(255, 255, 255, 0.2); color: #fff; }
+.v-kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 4px 0 10px; }
+.v-kpi-card { display: grid; justify-items: center; gap: 2px; padding: 10px 4px; border-radius: 14px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); box-shadow: var(--shadow-card); cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+.v-kpi-card b { font-size: 18px; font-weight: 800; line-height: 1.1; }
+.v-kpi-card span { font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.v-kpi-card[aria-pressed="true"] { background: #0F1B33; color: #fff; border-color: #0F1B33; }
+.v-kpi-card[aria-pressed="true"] span { color: rgba(255, 255, 255, 0.85); }
 .v-primary {
   background: var(--accent);
   color: white;
