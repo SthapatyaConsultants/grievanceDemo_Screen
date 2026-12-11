@@ -2,7 +2,7 @@
 window.AMC = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const today = () => new Date().toISOString().slice(0, 10);
-  const addDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const addDays = (n, from) => { const d = from ? new Date(from + 'T00:00:00') : new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
   const stamp = () => new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
   const roles = {
@@ -234,6 +234,22 @@ window.AMC = (() => {
     window.__amcToast = setTimeout(() => { root.innerHTML = ''; }, 3200);
   }
 
+  const deptOfficers = {
+    water: [['R. Gawande', 'आर. गवांदे', 'Water Supply Engineer'], ['P. Shinde', 'पी. शिंदे', 'Assistant Engineer']],
+    sanitation: [['Ajay Jadhav', 'अजय जाधव', 'Sanitation Inspector'], ['M. Tayade', 'एम. तायडे', 'Ward Supervisor']],
+    roads: [['Vivek Deshmukh', 'विवेक देशमुख', 'Roads & Civil AE'], ['S. Ingle', 'एस. इंगळे', 'Junior Engineer']],
+    birth: [['S. Kulkarni', 'एस. कुलकर्णी', 'Registrar (Birth/Death)'], ['A. Joshi', 'ए. जोशी', 'Verification Clerk']],
+    drainage: [['N. Bonde', 'एन. बोंडे', 'Drainage AE'], ['R. Solanke', 'आर. सोळंके', 'Field Supervisor']],
+    tax: [['K. Jadhav', 'के. जाधव', 'Tax Assessor'], ['V. Chavan', 'व्ही. चव्हाण', 'Ward Tax Inspector']],
+    lights: [['S. S. Tinkhede', 'एस. एस. तिणखेडे', 'Electrical AE'], ['D. Wankhede', 'डी. वानखेडे', 'Lineman Lead']],
+    license: [['M. Deshpande', 'एम. देशपांडे', 'License Officer'], ['P. Kale', 'पी. काळे', 'Inspector']],
+    health: [['Dr. N. Pawar', 'डॉ. एन. पवार', 'Medical Health Officer'], ['S. More', 'एस. मोरे', 'Health Inspector']],
+    planning: [['A. Kulkarni', 'ए. कुलकर्णी', 'Town Planner'], ['R. Patwardhan', 'आर. पटवर्धन', 'Building Inspector']],
+    other: [['S. Kale', 'एस. काळे', 'Grievance Nodal Officer'], ['N. Pawar', 'एन. पवार', 'Public Grievance Officer']]
+  };
+
+  const SLOT_LIST = ['10:00', '10:30', '11:00', '11:30', '12:00', '14:00', '14:30', '15:00', '15:30', '16:00'];
+
   function badge(s) {
     const cls = ['resolved', 'closed', 'confirmed', 'completed', 'done', 'verified'].includes(s) ? 'green'
       : ['received', 'waiting', 'pending', 'review'].includes(s) ? 'amber'
@@ -242,12 +258,33 @@ window.AMC = (() => {
     return `<span class="pill ${cls}">${esc(pair(statuses[s]) || s)}</span>`;
   }
 
+  const isAbsentDate = date => (state.settings.absentDates || []).find(x => x.date === date) || null;
+  const takenSlots = (date, excludeId = '') => state.appointments
+    .filter(a => a.date === date && a.id !== excludeId && a.status !== 'cancelled')
+    .map(a => a.time);
+  const nextFcfsSlot = (date, excludeId = '') => {
+    if (!date || isAbsentDate(date)) return null;
+    const taken = takenSlots(date, excludeId);
+    return SLOT_LIST.find(s => !taken.includes(s)) || null;
+  };
+  const fcfsPosition = (date, excludeId = '') => takenSlots(date, excludeId).length + 1;
+  function findNextAvailableDateAndSlot(startDate = addDays(1), excludeId = '') {
+    for (let i = 0; i < 21; i++) {
+      const d = addDays(i, startDate);
+      const s = nextFcfsSlot(d, excludeId);
+      if (s) return { date: d, time: s };
+    }
+    return { date: startDate, time: SLOT_LIST[0] };
+  }
+
   return {
     esc, today, addDays, stamp, hist,
-    roles, depts, categories, statuses, navs, navLabels,
+    roles, depts, deptOfficers, categories, statuses, navs, navLabels, SLOT_LIST,
     get state() { return state; },
     set state(v) { state = v; },
     STORAGE_KEY,
-    seedState, save, reloadFromStorage, ensureCitizens, findCitizen, saveCitizen, ui, t, pair, roleName, personName, deptName, datefmt, overdue, notify, audit, toast, badge
+    seedState, save, reloadFromStorage, ensureCitizens, findCitizen, saveCitizen, ui, t, pair, roleName, personName, deptName, datefmt, overdue,
+    isAbsentDate, takenSlots, nextFcfsSlot, fcfsPosition, findNextAvailableDateAndSlot,
+    notify, audit, toast, badge
   };
 })();

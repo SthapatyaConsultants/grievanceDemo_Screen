@@ -1,6 +1,6 @@
 /* Staff Workflows: Master-Detail Inbox, Live Cabin & Queue, Public Board, Reports & Modals */
 window.AMCStaffFlow = (() => {
-  const { esc, t, pair, today, addDays, datefmt, deptName, roleName, personName, overdue, depts, categories, roles, statuses, state, seedState, save, findCitizen, saveCitizen, ui, notify, audit, toast, badge, hist } = window.AMC;
+  const { esc, t, pair, today, addDays, datefmt, deptName, roleName, personName, overdue, depts, deptOfficers, categories, roles, statuses, SLOT_LIST, isAbsentDate, takenSlots, nextFcfsSlot, fcfsPosition, findNextAvailableDateAndSlot, state, seedState, save, findCitizen, saveCitizen, ui, notify, audit, toast, badge, hist } = window.AMC;
   const SV = () => window.AMCStaffViews;
   const emojiRe = /(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*|\p{Regional_Indicator}{2})/gu;
   const stripEmojis = s => String(s || '').replace(emojiRe, '');
@@ -650,19 +650,33 @@ window.AMCStaffFlow = (() => {
   }
 
   /* Staff Action Modals */
+  function officerOptionsHtml(dept, current = '') {
+    const list = deptOfficers[dept] || deptOfficers.other;
+    return list.map(([en, mr, roleTitle]) => `<option value="${esc(en)}" ${current === en ? 'selected' : ''}>${esc(t(en, mr))} (${esc(roleTitle)})</option>`).join('');
+  }
+
+  function syncDeptOfficers(dept) {
+    const sel = document.getElementById('assignOfficerSelect');
+    if (sel) sel.innerHTML = officerOptionsHtml(dept);
+  }
+
   function assignComplaintModal(id) {
     const c = state.complaints.find(x => x.id === id);
     if (!c) return;
     showModal(t('Assign / transfer complaint', 'तक्रार सोपवा / बदला'),
-      `<div class="field"><label>${t('Department', 'विभाग')}</label><select name="dept">${Object.keys(depts).map(d => `<option value="${d}" ${c.dept === d ? 'selected' : ''}>${esc(deptName(d))}</option>`).join('')}</select></div>
+      `<div class="field"><label>${t('Department', 'विभाग')}</label><select name="dept" onchange="AMCStaffFlow.syncDeptOfficers(this.value)">${Object.keys(depts).map(d => `<option value="${d}" ${c.dept === d ? 'selected' : ''}>${esc(deptName(d))}</option>`).join('')}</select></div>
+       <div class="field"><label>${t('Department officer', 'विभाग अधिकारी')}</label><select name="officer" id="assignOfficerSelect">${officerOptionsHtml(c.dept, c.officer)}</select></div>
        <div class="field"><label>${t('Priority', 'प्राधान्य')}</label><select name="priority"><option value="normal">${t('Normal', 'सामान्य')}</option><option value="high" ${c.priority === 'high' ? 'selected' : ''}>${t('High', 'उच्च')}</option></select></div>
        <div class="field"><label>${t('Remarks', 'शेरा')}</label><textarea name="note" required></textarea></div>`,
       t('Save assignment', 'जतन करा'), f => {
         c.dept = f.elements.dept.value;
+        c.officer = f.elements.officer.value;
         c.priority = f.elements.priority.value;
         c.status = 'assigned';
-        c.history.push(hist(`Assigned to ${deptName(c.dept)}: ${f.elements.note.value}`, `${deptName(c.dept)} कडे सोपवले`, roleName(ui.role)));
-        commit('Assignment saved', 'सोपवणी जतन केली');
+        c.history.push(hist(`Assigned to ${c.officer} (${deptName(c.dept)}): ${f.elements.note.value}`, `${c.officer} (${deptName(c.dept)}) कडे सोपवले`, roleName(ui.role)));
+        notify('officer', `${id} assigned to ${c.officer} (${deptName(c.dept)}).`, `${id} ${c.officer} कडे सोपवली.`);
+        if (c.mobile === '9876501234') notify('citizen', `${id} assigned to ${c.officer} (${deptName(c.dept)}).`, `${id} ${c.officer} यांच्याकडे सोपवली.`);
+        commit(`Assigned to ${c.officer}`, `${c.officer} कडे सोपवली`);
       });
   }
 
@@ -1345,17 +1359,50 @@ window.AMCStaffFlow = (() => {
 
   function newComplaintModal(appointmentId = '') { newComplaintJourney(appointmentId); }
 
+  function slotOptionsHtml(date, excludeId = '') {
+    const abs = isAbsentDate(date);
+    if (abs) return `<option value="">${t('Commissioner absent on this date', 'आयुक्त अनुपस्थित')}</option>`;
+    const taken = takenSlots(date, excludeId);
+    const fcfsNext = nextFcfsSlot(date, excludeId);
+    if (!fcfsNext) return `<option value="">${t('No FCFS slots left on this date', 'वेळ उपलब्ध नाही')}</option>`;
+    return SLOT_LIST.map(s => {
+      const isTaken = taken.includes(s);
+      const isFcfs = s === fcfsNext;
+      return `<option value="${s}" ${isFcfs ? 'selected' : ''} ${isTaken || !isFcfs ? 'disabled' : ''}>${s}${isTaken ? ` (${t('Booked', 'भरलेली')})` : isFcfs ? ` · FCFS #${fcfsPosition(date, excludeId)}` : ''}</option>`;
+    }).join('');
+  }
+
+  function syncApptSlots(date, excludeId = '') {
+    const sel = document.getElementById('apptSlotSelect');
+    const note = document.getElementById('apptFcfsNote');
+    if (sel) sel.innerHTML = slotOptionsHtml(date, excludeId === 'new' ? '' : excludeId);
+    if (note) {
+      const abs = isAbsentDate(date);
+      const next = nextFcfsSlot(date, excludeId === 'new' ? '' : excludeId);
+      note.innerHTML = abs
+        ? `<span style="color:var(--red)"><b>${t('Commissioner absent:', 'आयुक्त अनुपस्थित:')}</b> ${esc(abs.reason)}</span>`
+        : next
+        ? `<span><b>FCFS #${fcfsPosition(date, excludeId === 'new' ? '' : excludeId)}:</b> ${t('Earliest available slot:', 'पहिली उपलब्ध वेळ:')} ${next}</span>`
+        : `<span style="color:var(--red)">${t('All slots booked on this date.', 'सर्व वेळा भरल्या आहेत.')}</span>`;
+    }
+  }
+
   function newAppointmentModal() {
-    showModal(t('Book appointment', 'भेट नोंदवा'),
+    const def = findNextAvailableDateAndSlot(today());
+    showModal(t('Book FCFS appointment', 'FCFS भेट नोंदवा'),
       `<div class="field"><label>${t('Citizen name', 'नागरिकाचे नाव')}</label><input name="citizen" required></div>
        <div class="field"><label>${t('Mobile', 'मोबाइल')}</label><input name="mobile" required value="9876501234"></div>
        <div class="field"><label>${t('Purpose', 'भेटीचे कारण')}</label><textarea name="purpose" required></textarea></div>
-       <div class="field"><label>${t('Date', 'दिनांक')}</label><input type="date" name="date" value="${today()}" required></div>
-       <div class="field"><label>${t('Time', 'वेळ')}</label><select name="time"><option>10:30</option><option>11:30</option><option>14:00</option><option>15:00</option></select></div>`,
-      t('Confirm booking', 'भेट निश्चित करा'), f => {
+       <div class="field"><label>${t('Date', 'दिनांक')}</label><input type="date" name="date" min="${today()}" value="${def.date}" onchange="AMCStaffFlow.syncApptSlots(this.value,'new')" required></div>
+       <div id="apptFcfsNote" class="v-notice" style="margin:0"><b>FCFS #${fcfsPosition(def.date)}:</b> ${t('Earliest available slot:', 'पहिली उपलब्ध वेळ:')} ${def.time}</div>
+       <div class="field"><label>${t('FCFS Time Slot', 'FCFS वेळ')}</label><select name="time" id="apptSlotSelect" required>${slotOptionsHtml(def.date)}</select></div>`,
+      t('Confirm FCFS booking', 'FCFS भेट निश्चित करा'), f => {
+        const date = f.elements.date.value;
+        const time = nextFcfsSlot(date);
+        if (!time) { toast(t('No FCFS slot available on this date.', 'या दिवशी वेळ उपलब्ध नाही.')); return; }
         const id = `APT-00${state.nextA++}`;
-        state.appointments.unshift({ id, citizen: f.elements.citizen.value, mobile: f.elements.mobile.value, purpose: f.elements.purpose.value, purposeMr: f.elements.purpose.value, date: f.elements.date.value, time: f.elements.time.value, status: 'confirmed', token: null, source: ui.role, history: [hist('Appointment booked', 'भेट नोंदवली', roleName(ui.role))] });
-        commit(`Appointment booked: ${id}`, `भेट नोंदवली: ${id}`);
+        state.appointments.unshift({ id, citizen: f.elements.citizen.value, mobile: f.elements.mobile.value, purpose: f.elements.purpose.value, purposeMr: f.elements.purpose.value, date, time, status: 'confirmed', token: null, source: ui.role, history: [hist(`FCFS Appointment booked (${time})`, `FCFS भेट नोंदवली (${time})`, roleName(ui.role))] });
+        commit(`FCFS Appointment booked: ${id} (${time})`, `FCFS भेट नोंदवली: ${id}`);
       });
   }
 
@@ -1453,16 +1500,65 @@ window.AMCStaffFlow = (() => {
   function rescheduleApptModal(id) {
     const a = state.appointments.find(x => x.id === id);
     if (!a) return;
-    const defDate = a.date && a.date >= today() ? a.date : addDays(1);
-    const timeOpts = ['10:00', '10:30', '11:30', '14:00', '15:00'];
-    showModal(t('Reschedule appointment', 'भेटीची वेळ बदला'), `<div class="field"><label>${t('New date', 'नवीन दिनांक')}</label><input type="date" name="date" min="${today()}" value="${esc(defDate)}" required></div><div class="field"><label>${t('New time', 'नवीन वेळ')}</label><select name="time">${timeOpts.map(tm => `<option value="${tm}" ${a.time === tm ? 'selected' : ''}>${tm}</option>`).join('')}</select></div><div class="field"><label>${t('Reason', 'कारण')}</label><textarea name="reason" required></textarea></div>`, t('Confirm new time', 'नवीन वेळ निश्चित करा'), f => {
-      a.date = f.elements.date.value;
-      a.time = f.elements.time.value;
-      a.status = 'rescheduled';
-      a.token = null;
-      a.history.push(hist(`Rescheduled to ${a.date} ${a.time}`, `नवीन वेळ ${a.date} ${a.time}`, roleName(ui.role)));
-      commit('Appointment rescheduled', 'भेटीची वेळ बदलली');
-    });
+    const def = findNextAvailableDateAndSlot(a.date && a.date >= today() ? a.date : addDays(1), id);
+    showModal(t('Reschedule appointment', 'भेटीची वेळ बदला'),
+      `<div class="field"><label>${t('New date', 'नवीन दिनांक')}</label><input type="date" name="date" min="${today()}" value="${esc(def.date)}" onchange="AMCStaffFlow.syncApptSlots(this.value,'${esc(id)}')" required></div>
+       <div id="apptFcfsNote" class="v-notice" style="margin:0"><b>FCFS #${fcfsPosition(def.date, id)}:</b> ${t('Earliest available slot:', 'पहिली उपलब्ध वेळ:')} ${def.time}</div>
+       <div class="field"><label>${t('FCFS Time Slot', 'FCFS वेळ')}</label><select name="time" id="apptSlotSelect" required>${slotOptionsHtml(def.date, id)}</select></div>
+       <div class="field"><label>${t('Reason', 'कारण')}</label><textarea name="reason" required></textarea></div>`,
+      t('Confirm new time', 'नवीन वेळ निश्चित करा'), f => {
+        const date = f.elements.date.value;
+        const time = nextFcfsSlot(date, id);
+        if (!time) { toast(t('No FCFS slot available on this date.', 'या दिवशी वेळ उपलब्ध नाही.')); return; }
+        a.date = date;
+        a.time = time;
+        a.status = 'rescheduled';
+        a.token = null;
+        a.history.push(hist(`Rescheduled to ${a.date} ${a.time}`, `नवीन वेळ ${a.date} ${a.time}`, roleName(ui.role)));
+        commit('Appointment rescheduled', 'भेटीची वेळ बदलली');
+      });
+  }
+
+  function toggleAbsentDateModal(date) {
+    const existing = isAbsentDate(date);
+    if (existing) {
+      state.settings.absentDates = (state.settings.absentDates || []).filter(x => x.date !== date);
+      commit(`Commissioner absence cleared for ${datefmt(date)}`, `${datefmt(date)} अनुपस्थिती रद्द केली`);
+      return;
+    }
+    showModal(t('Mark Commissioner absent', 'आयुक्त अनुपस्थित नोंदवा'),
+      `<div class="v-notice" style="margin:0">${t('Date:', 'दिनांक:')} <b>${datefmt(date)}</b>. ${t('New bookings on this date will be blocked and PA can reschedule existing visits.', 'या दिवशी नवीन भेटी बंद राहतील व PA भेटी बदलू शकतील.')}</div>
+       <div class="field"><label>${t('Reason for absence', 'अनुपस्थितीचे कारण')}</label><input name="reason" required value="${t('Out of station / Official review meeting', 'बाहेरगावी दौरा / शासकीय बैठक')}"></div>`,
+      t('Mark absent', 'अनुपस्थित नोंदवा'), f => {
+        state.settings.absentDates = [...(state.settings.absentDates || []), { date, reason: f.elements.reason.value.trim() }];
+        commit(`Commissioner marked absent on ${datefmt(date)}`, `${datefmt(date)} रोजी आयुक्त अनुपस्थित नोंदवले`);
+      });
+  }
+
+  function bulkRescheduleAbsentModal(fromDate) {
+    const affected = state.appointments.filter(a => a.date === fromDate && ['pending', 'confirmed', 'rescheduled', 'waiting'].includes(a.status));
+    if (!affected.length) return;
+    const def = findNextAvailableDateAndSlot(addDays(1));
+    showModal(t('Reschedule all visits (Commissioner absent)', 'सर्व भेटी बदला (आयुक्त अनुपस्थित)'),
+      `<div class="v-notice" style="margin:0"><b>${affected.length}</b> ${t('appointment(s) on', 'भेटी')} ${datefmt(fromDate)} ${t('will be moved to consecutive FCFS slots on the selected date.', 'निवडलेल्या दिनांकाच्या सलग FCFS वेळेवर बदलल्या जातील.')}</div>
+       <div class="field"><label>${t('Target date', 'नवीन दिनांक')}</label><input type="date" name="date" min="${addDays(1)}" value="${def.date}" required></div>`,
+      t('Reschedule all', 'सर्व भेटी बदला'), f => {
+        const targetDate = f.elements.date.value;
+        if (isAbsentDate(targetDate)) { toast(t('Commissioner is also absent on target date.', 'निवडलेल्या दिवशीही आयुक्त अनुपस्थित आहेत.')); return; }
+        let moved = 0;
+        affected.forEach(a => {
+          const slot = nextFcfsSlot(targetDate, a.id);
+          if (!slot) return;
+          a.date = targetDate;
+          a.time = slot;
+          a.status = 'rescheduled';
+          a.token = null;
+          a.history.push(hist(`Rescheduled by PA (Commissioner absent) to ${targetDate} ${slot}`, `आयुक्त अनुपस्थित असल्याने नवीन वेळ ${targetDate} ${slot}`, roleName(ui.role)));
+          if (a.mobile === '9876501234') notify('citizen', `${a.id} moved to ${datefmt(targetDate)} · ${slot} (Commissioner absent).`, `${a.id} नवीन वेळ ${datefmt(targetDate)} · ${slot}.`);
+          moved++;
+        });
+        commit(`Rescheduled ${moved} appointment(s) to ${datefmt(targetDate)}`, `${moved} भेटी ${datefmt(targetDate)} रोजी बदलल्या`);
+      });
   }
 
   function cancelApptModal(id) {
@@ -1576,7 +1672,7 @@ window.AMCStaffFlow = (() => {
 
   return {
     closeModal, renderWorkspace, renderQueue, renderPaVisits, renderBoard, renderReports, renderUpdates, renderSettings, renderAudit, renderProfile,
-    assignComplaintModal, newComplaintModal, newComplaintJourney, openPaGrievanceFlow,
+    assignComplaintModal, syncDeptOfficers, syncApptSlots, newComplaintModal, newComplaintJourney, openPaGrievanceFlow,
     openPaVisits: (tab = 'all') => { ui.paVisitsTab = tab; ui.staffPage = 'appointments'; ui.filter = ''; window.AMCApp.render(); },
     setPaVisitsTab: tab => { ui.paVisitsTab = tab === 'queue' ? 'queue' : 'all'; window.AMCApp.render(); },
     n11Choose: d => { if (!nm11) return; nm11.cd = d; nm11.dirty = true; nm11.step = 'details'; n11Render(); },
@@ -1624,7 +1720,7 @@ window.AMCStaffFlow = (() => {
     n11Discard: () => n11Release(),
     n11TrackReceipt: id => { n11Release(); ui.detailId = id; ui.staffPage = 'detailC'; ui.detailTab = 'details'; window.AMCApp.render(); },
     previewProof, showProof, submitReviewModal, addPhotoModal,
-    newAppointmentModal, newTaskModal, finishApptModal, completeTaskModal, reassignTaskModal, returnTaskModal,
+    newAppointmentModal, toggleAbsentDateModal, bulkRescheduleAbsentModal, newTaskModal, finishApptModal, completeTaskModal, reassignTaskModal, returnTaskModal,
     escalateModal, returnCorrectionModal, rescheduleApptModal, cancelApptModal, editProfileModal, editSettingsModal,
     openRecord: (k, id) => { ui.detailId = id; if (k === 'a' && ui.role === 'pa') { ui.cabinId = id; ui.cabinDetail = true; } ui.staffPage = 'detail' + k.toUpperCase(); ui.detailTab = 'details'; window.AMCApp.render(); },
     selectRecord: (k, id) => { ui.detailId = id; if (k === 'a' && ui.role === 'pa') { ui.cabinId = id; } ui.staffPage = 'detail' + k.toUpperCase(); ui.detailTab = 'details'; window.AMCApp.render(); },

@@ -1,6 +1,6 @@
 /* 9 Staff Role Dashboards (V4.0 Flows Styled in Main.dc Design) */
 window.AMCStaffViews = (() => {
-  const { esc, t, today, addDays, datefmt, deptName, roleName, personName, overdue, state, ui, badge } = window.AMC;
+  const { esc, t, today, addDays, datefmt, deptName, roleName, personName, overdue, isAbsentDate, state, ui, badge } = window.AMC;
 
   const activeC = c => !['resolved', 'closed'].includes(c.status);
   const activeT = tk => !['done', 'verified'].includes(tk.status);
@@ -148,7 +148,8 @@ window.AMCStaffViews = (() => {
     const agendaHtml = !upcomingVis.length
       ? `<p class="muted">${t('No upcoming appointments.', 'आगामी भेटी नाहीत.')}</p>`
       : `<div class="pa-sched-list" style="padding:0">${upcomingVis.slice(0, 4).map(agendaCard).join('')}</div>`;
-    return pageHead(`${t('Namaskar', 'नमस्कार')}, ${personName('commissioner').split(' ')[0]}`, `${t('Commissioner’s office', 'आयुक्त कार्यालय')} · ${datefmt(today())}`, `<button type="button" class="btn primary" onclick="AMCApp.goStaff('queue')">${t('Open live cabin', 'भेट कक्ष उघडा')}</button>`) +
+    const absToday = isAbsentDate(today());
+    return pageHead(`${t('Namaskar', 'नमस्कार')}, ${personName('commissioner').split(' ')[0]}`, `${t('Commissioner’s office', 'आयुक्त कार्यालय')} · ${datefmt(today())}`, `<button type="button" class="btn ${absToday ? 'danger' : ''}" onclick="AMCStaffFlow.toggleAbsentDateModal('${today()}')">${absToday ? t('Clear absence', 'अनुपस्थिती काढा') : t('Mark absent today', 'आज अनुपस्थित नोंदवा')}</button><button type="button" class="btn primary" onclick="AMCApp.goStaff('queue')">${t('Open live cabin', 'भेट कक्ष उघडा')}</button>`) +
       `<div class="metric-rail">
         <button type="button" class="metric-card" onclick="AMCApp.goStaff('appointments')"><span>${t('Visits today', 'आजच्या भेटी')}</span><strong>${vis.length}</strong></button>
         <button type="button" class="metric-card red" onclick="AMCApp.goStaff('reports')"><span>${t('Overdue', 'मुदतबाह्य')}</span><strong>${cs.filter(overdue).length}</strong></button>
@@ -231,13 +232,16 @@ window.AMCStaffViews = (() => {
       </div>
     </article>`;
 
-    return pageHead(t('Office calendar', 'कार्यालयीन दिनदर्शिका'), datefmt(today()), `<button type="button" class="btn primary" onclick="AMCStaffFlow.newAppointmentModal()">+ ${t('Book a visit', 'भेट नोंदवा')}</button>`) +
+    const abs = isAbsentDate(ui.v4Day);
+    const activeOnDay = dayList.filter(a => ['pending', 'confirmed', 'rescheduled', 'waiting'].includes(a.status));
+    return pageHead(t('Office calendar', 'कार्यालयीन दिनदर्शिका'), datefmt(today()), `<button type="button" class="btn ${abs ? 'danger' : ''}" onclick="AMCStaffFlow.toggleAbsentDateModal('${ui.v4Day}')">${abs ? t('Clear absence', 'अनुपस्थिती काढा') : t('Mark Commissioner absent', 'आयुक्त अनुपस्थित नोंदवा')}</button><button type="button" class="btn primary" onclick="AMCStaffFlow.newAppointmentModal()">+ ${t('Book a visit', 'भेट नोंदवा')}</button>`) +
       `<div class="staff-split">
         <section class="panel" style="padding:0;overflow:hidden">
           <div class="panel-head" style="padding:14px 16px;margin:0;border-bottom:1px solid var(--line)">
             <h2>${isTodaySelected ? t('Today’s schedule', 'आजचे वेळापत्रक') : esc(fullDay)}</h2>
             <span class="pill blue">${dayList.length} ${t(dayList.length === 1 ? 'visit' : 'visits', 'भेटी')}</span>
           </div>
+          ${abs ? `<div class="v-notice" style="margin:12px 16px 0;background:#FEF2F2;border-color:#FECACA;color:#991B1B;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px"><div><b>${t('Commissioner absent:', 'आयुक्त अनुपस्थित:')}</b> ${esc(abs.reason)}</div>${activeOnDay.length ? `<button type="button" class="btn small danger" onclick="AMCStaffFlow.bulkRescheduleAbsentModal('${ui.v4Day}')">${t('Reschedule all', 'सर्व भेटी बदला')} (${activeOnDay.length})</button>` : ''}</div>` : ''}
           <div class="pa-cal-wrap">
             <div class="pa-calnav">
               <button type="button" class="pa-navbtn" aria-label="${t('Previous day', 'मागील दिवस')}" onclick="AMCStaffViews.shiftDay(-1)">‹</button>
