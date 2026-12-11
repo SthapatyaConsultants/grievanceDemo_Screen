@@ -52,7 +52,7 @@ window.AMCApp = (() => {
     complaints: t('Grievances', 'तक्रारी'),
     appointments: t('Visits', 'भेटी'),
     tasks: t('Tasks', 'कामे'),
-    reports: t('Insights', 'अहवाल'),
+    reports: t('Reports', 'अहवाल'),
     profile: t('Profile', 'माहिती'),
     settings: t('Settings', 'सेटिंग्ज'),
     audit: t('Log', 'नोंद'),
