@@ -584,27 +584,48 @@ button.list-row-main {
 }
 
 .inbox-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
   padding: 10px;
+  background: #F8FAFC;
   border-bottom: 1px solid var(--line);
 }
 
 .inbox-tab {
-  padding: 6px 10px;
-  border-radius: 12px;
-  border: 1px solid transparent;
-  background: transparent;
-  font-size: 12px;
-  font-weight: 700;
+  padding: 7px 3px;
+  border-radius: 14px;
+  border: 1px solid #E2E8F0;
+  background: var(--paper);
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+  color: var(--ink);
+  transition: background .15s, border-color .15s;
+}
+
+.inbox-tab strong {
+  font: 800 15px/1.1 var(--font-sans);
+}
+
+.inbox-tab span {
+  font: 700 10px/1.2 var(--font-sans);
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .inbox-tab.active {
-  background: var(--accent-soft);
-  color: var(--accent-deep);
-  border-color: var(--accent-border);
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+
+.inbox-tab.active span {
+  color: #CBD5E1;
 }
 
 .toolbar {

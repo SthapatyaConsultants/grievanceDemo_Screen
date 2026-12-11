@@ -330,7 +330,10 @@ window.AMCStaffFlow = (() => {
     return headHtml +
       `<div class="workspace ${showDet ? 'show-detail' : 'show-list'}">
         <section class="record-list">
-          <div class="inbox-tabs">${tabs.map(([s, l]) => `<button type="button" class="inbox-tab ${ui.statusFilter === s ? 'active' : ''}" onclick="AMCStaffFlow.setFilter('${k}','${s}')">${l}</button>`).join('')}</div>
+          <div class="inbox-tabs" style="grid-template-columns:repeat(${tabs.length},minmax(0,1fr))">${tabs.map(([s, l]) => {
+            const cnt = raw.filter(x => !s || (s === 'overdue' ? overdue(x) : x.status === s)).length;
+            return `<button type="button" class="inbox-tab ${ui.statusFilter === s ? 'active' : ''}" onclick="AMCStaffFlow.setFilter('${k}','${s}')"><strong>${cnt}</strong><span>${l}</span></button>`;
+          }).join('')}</div>
           <div class="toolbar">
             <input type="search" value="${esc(ui.filter)}" oninput="AMCStaffFlow.setSearch(this.value)" placeholder="${t('Search...', 'शोधा...')}">
             ${k === 't' && ['commissioner', 'pa', 'grievance', 'ward'].includes(ui.role) ? `<select aria-label="${t('Department', 'विभाग')}" onchange="AMCStaffFlow.setDeptFilter(this.value)">

@@ -185,7 +185,10 @@ window.AMCStaffViews = (() => {
   }
 
   function paHome() {
-    const all = aView(), dayList = all.filter(a => a.date === ui.v4Day).sort((a, b) => a.time.localeCompare(b.time)), q = activeQueue();
+    const all = aView();
+    const rawDay = all.filter(a => a.date === ui.v4Day).sort((a, b) => a.time.localeCompare(b.time));
+    const dayList = ui.v4Day === today() ? rawDay.filter(a => !['waiting', 'serving'].includes(a.status)) : rawDay;
+    const q = activeQueue();
     const week = monSunWeek(ui.v4Day);
     const sIdx = dayList.length ? ((paSchedIdx % dayList.length) + dayList.length) % dayList.length : 0;
     const schedShown = paSchedMode === 'cards' && dayList.length > 3 ? [dayList[sIdx]] : dayList;
@@ -210,6 +213,7 @@ window.AMCStaffViews = (() => {
       </button>
       ${linkedComplaintChip(a)}
       <div class="pa-visit-foot">
+        ${a.status === 'pending' ? `<button type="button" class="btn small primary" onclick="AMCStaffFlow.confirmAppt('${esc(a.id)}')">${t('Confirm', 'निश्चित करा')}</button>` : ''}
         ${['confirmed', 'rescheduled'].includes(a.status) && a.date === today() ? `<button type="button" class="btn small primary" onclick="AMCStaffFlow.checkIn('${esc(a.id)}')">${t('Check in', 'हजेरी')}</button>` : ''}
         ${a.status === 'waiting' && canCallIn ? `<button type="button" class="btn small primary" onclick="AMCStaffFlow.callIntoCabin('${esc(a.id)}')">${t('Call in', 'कक्षामध्ये बोलवा')}</button>` : ''}
         ${['pending', 'confirmed', 'rescheduled', 'waiting'].includes(a.status) ? `<button type="button" class="btn small" onclick="AMCStaffFlow.rescheduleApptModal('${esc(a.id)}')">${t('Reschedule', 'वेळ बदला')}</button>` : ''}
@@ -233,7 +237,7 @@ window.AMCStaffViews = (() => {
     </article>`;
 
     const abs = isAbsentDate(ui.v4Day);
-    const activeOnDay = dayList.filter(a => ['pending', 'confirmed', 'rescheduled', 'waiting'].includes(a.status));
+    const activeOnDay = rawDay.filter(a => ['pending', 'confirmed', 'rescheduled', 'waiting'].includes(a.status));
     return pageHead(t('Office calendar', 'कार्यालयीन दिनदर्शिका'), datefmt(today()), `<button type="button" class="btn ${abs ? 'danger' : ''}" onclick="AMCStaffFlow.toggleAbsentDateModal('${ui.v4Day}')">${abs ? t('Clear absence', 'अनुपस्थिती काढा') : t('Mark Commissioner absent', 'आयुक्त अनुपस्थित नोंदवा')}</button><button type="button" class="btn primary" onclick="AMCStaffFlow.newAppointmentModal()">+ ${t('Book a visit', 'भेट नोंदवा')}</button>`) +
       `<div class="staff-split">
         <section class="panel" style="padding:0;overflow:hidden">

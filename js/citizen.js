@@ -463,7 +463,7 @@ window.AMCCitizen = (() => {
         <button type="button" id="vnew" class="v-primary" style="margin-top:4px">+ ${t('Book a Commissioner visit', 'आयुक्तांच्या भेटीची विनंती करा')}</button>
         <div class="visit-cards">${cards || `<p class="v-empty">${t('No appointments in this status.', 'या स्थितीत कोणतीही भेट नाही.')}</p>`}</div>`);
       notice = '';
-      dlg.querySelector('#vnew').onclick = () => { draft = { name: 'Rajesh Deshmukh', mobile: '9876501234', purpose: issue || '', date: addDays(1), time: '10:00', link: linked || '' }; details(); };
+      dlg.querySelector('#vnew').onclick = () => { draft = { name: 'Rajesh Deshmukh', mobile: '9876501234', purpose: issue || '', date: today(), time: '10:00', link: linked || '' }; details(); };
       dlg.querySelectorAll('[data-filter]').forEach(b => { b.onclick = () => { filter = b.dataset.filter; list(); }; });
       dlg.querySelectorAll('[data-remind]').forEach(b => {
         b.onclick = () => {
@@ -530,7 +530,7 @@ window.AMCCitizen = (() => {
 
     function schedule() {
       const qDates = Array.from({ length: 6 }, (_, k) => {
-        const iso = addDays(k + 1);
+        const iso = addDays(k);
         const d = new Date(iso + 'T12:00:00');
         return { iso, wd: d.toLocaleDateString(ui.lang === 'mr' ? 'mr-IN' : 'en-IN', { weekday: 'short' }), num: d.getDate() };
       });
@@ -539,7 +539,7 @@ window.AMCCitizen = (() => {
         <div class="v-summary"><strong>${t('Municipal Commissioner', 'महानगरपालिका आयुक्त')}</strong><p>${esc(draft.name || draft.citizen)}</p></div>
         <form id="vform2">
           <div class="v-full"><span style="font-weight:700;font-size:13.5px;display:block;margin-bottom:6px">${t('Quick pick date', 'झटपट दिनांक निवडा')}</span><div class="v-dates">${qDates.map(qd => `<button type="button" data-qd="${qd.iso}" aria-pressed="${draft.date === qd.iso}"><span>${qd.wd}</span><b>${qd.num}</b></button>`).join('')}</div></div>
-          <label>${t('Preferred date', 'पसंतीचा दिनांक')}<input type="date" name="date" min="${addDays(1)}" value="${esc(draft.date)}" required></label>
+          <label>${t('Preferred date', 'पसंतीचा दिनांक')}<input type="date" name="date" min="${today()}" value="${esc(draft.date)}" required></label>
           <fieldset class="v-full"><legend>${t('Available time slots', 'उपलब्ध वेळा')}</legend><div class="v-slots-meta" id="vslotmeta"></div><div class="v-slots" id="vslots"></div></fieldset>
           <button type="submit" id="vsubmit" class="v-primary">${t('Submit appointment request', 'भेटीची विनंती पाठवा')}</button>
         </form>`, draft.id ? list : details);
@@ -622,7 +622,7 @@ window.AMCCitizen = (() => {
 
     dlg.showModal();
     if (editRec) { draft = { ...editRec }; schedule(); }
-    else if (linked) { draft = { name: 'Rajesh Deshmukh', mobile: '9876501234', purpose: issue || '', date: addDays(1), time: '10:00', link: linked === '__new__' ? '' : linked }; details(); }
+    else if (linked) { draft = { name: 'Rajesh Deshmukh', mobile: '9876501234', purpose: issue || '', date: today(), time: '10:00', link: linked === '__new__' ? '' : linked }; details(); }
     else list();
   }
 
